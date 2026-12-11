@@ -5,13 +5,15 @@
    lp-menu-calc ("Cost Calculator", menu "Invoice Page Header"), so the same
    menu printed anywhere else keeps the normal link style.
    Desktop: a blue button after Contact Us. Burger menu (1024px and below): a
-   full-width blue button under the links. Elementor's own classes are repeated
-   in the selectors so they outweigh the header CSS (post-32) with no ids and
+   full-width blue button under the links. Both only style the item at the top
+   level of the menu (.elementor-nav-menu > li); moved under a parent it stays
+   a normal sub-menu link. Elementor's own classes are repeated in the
+   selectors so they outweigh the header CSS (post-32) with no ids and
    no !important. */
 
 /* Both menus: blue button, white text in every state */
 .elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item,
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item {
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item {
 	justify-content: center;
 	border-radius: 10px;
 	background-color: #0f5cd8;
@@ -24,24 +26,24 @@
 .elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:focus,
 .elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item.elementor-item-active,
 .elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item.highlighted,
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item:hover,
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item:focus,
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item.elementor-item-active,
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item.highlighted {
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:hover,
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:focus,
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item.elementor-item-active,
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item.highlighted {
 	background-color: #0b4cb8;
 	color: #fff;
 }
 
 .elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:hover,
 .elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:focus-visible,
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item:hover,
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item:focus-visible {
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:hover,
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:focus-visible {
 	box-shadow: 0 6px 16px -6px rgba(15, 92, 216, 0.6);
 }
 
 /* Keyboard focus: navy ring with a 2px gap */
 .elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:focus-visible,
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item:focus-visible {
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item:focus-visible {
 	outline: 2px solid #041950;
 	outline-offset: 2px;
 }
@@ -62,7 +64,7 @@
 
 /* 1025-1219px: Elementor's compact menu (14px text, 8px item padding). To keep
    one row down to 1025px, also with a 17px scrollbar, the other items get 6px
-   side padding here and the button 10px, with 10px before it. */
+   side padding here and the button 9px, with 10px before it. */
 @media (min-width: 1025px) and (max-width: 1219px) {
 	.elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li:not(.lp-menu-calc) > a.elementor-item {
 		padding-left: 6px;
@@ -71,23 +73,28 @@
 
 	.elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item {
 		margin-left: 10px;
-		padding-left: 10px;
-		padding-right: 10px;
+		padding-left: 9px;
+		padding-right: 9px;
 	}
 }
 
-/* Burger menu: full-width button under the links, inset 24px like the rows */
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc {
+/* Burger menu: full-width button under the links, inset 24px like the rows.
+   scroll-margin-bottom: when Tab focus scrolls a short panel, it scrolls to
+   the end, so the focus ring and the 24px under the button stay in view.
+   (CSSLint 1.0.4 warns "Unknown property 'scroll-margin-bottom'". It is a
+   warning, not an error, so Publish still works.) */
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc {
 	padding: 12px 24px 24px;
 }
 
-.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item {
+.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item {
 	padding: 12px 16px;
+	scroll-margin-bottom: 24px;
 }
 
 @media (prefers-reduced-motion: reduce) {
 	.elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li.lp-menu-calc > a.elementor-item,
-	.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container li.lp-menu-calc > a.elementor-item {
+	.elementor-location-header .elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li.lp-menu-calc > a.elementor-item {
 		transition: none;
 	}
 }

@@ -152,14 +152,14 @@ Focus: inputs get a 2px blue outline (offset 1px) and a blue border. Buttons (bl
 
 ## F. Header: Cost Calculator button (section 17, the one sitewide section)
 
-Section 17 is not under a store body class: the header is on every page. It is limited instead to the Elementor header template (`.elementor-location-header`) and to the menu item with the CSS class `lp-menu-calc`, so the same WordPress menu printed elsewhere (a footer menu, for example) keeps the normal link style. Sources are the live header fixture `calculator/menu/fixtures/` (copied from the site on 2026-12-11); the mock and checks are in `calculator/menu/preview.js`.
+Section 17 is not under a store body class: the header is on every page. It is limited instead to the Elementor header template (`.elementor-location-header`) and to the menu item with the CSS class `lp-menu-calc` at the top level of the menu (`.elementor-nav-menu > li`, in both menu copies), so the same WordPress menu printed elsewhere (a footer menu, for example) keeps the normal link style, and so does the item if it is ever moved under a parent item (checked: footer and popup copies of the menu, and the item inside each header sub-menu, compute the same with and without the section). Sources are the live header fixture `calculator/menu/fixtures/` (copied from the site on 2026-12-11); the mock and checks are in `calculator/menu/preview.js`.
 
 | Selector | Source |
 |---|---|
 | `li.lp-menu-calc` (the "Cost Calculator" item, page 941, menu "Invoice Page Header") | the CSS class given to the menu item (`wp menu item add-post invoice-page-header 941 --title="Cost Calculator" --classes=lp-menu-calc`); WordPress prints it first on the `<li>` of both menu copies |
 | `.elementor-location-header` | the header template wrapper, `fixtures/header-live.html:3` (`header.elementor.elementor-32.elementor-location-header`) |
 | `.elementor-nav-menu--main .elementor-nav-menu > li > a.elementor-item` (desktop menu, `#menu-1-aea11fc`) | `fixtures/header-live.html:11-12`, items `:12-31` |
-| `.elementor-nav-menu--dropdown.elementor-nav-menu__container li > a.elementor-item` (burger panel, `#menu-2-aea11fc`; the sub-menu `ul`s also carry `.elementor-nav-menu--dropdown`, which is why the panel is named by both classes) | `fixtures/header-live.html:35-36`, items `:36-55` |
+| `.elementor-nav-menu--dropdown.elementor-nav-menu__container .elementor-nav-menu > li > a.elementor-item` (burger panel, `#menu-2-aea11fc`; the sub-menu `ul`s also carry `.elementor-nav-menu--dropdown`, which is why the panel is named by both classes, and they are `ul.sub-menu`, not `.elementor-nav-menu`, so `> li` keeps sub-menu items out) | `fixtures/header-live.html:35-36`, items `:36-55` |
 | `.elementor-item-active` (+ `aria-current="page"`; `current-menu-item` on the `li`) on the calculator page | Elementor Pro adds it to the link of the current page's item (live markup in `calculator/menu/README.md`); the fixture's "Products" item (`href="#"`) shows `current-menu-item` without it |
 | `.highlighted` | SmartMenus class Elementor uses for an item with an open sub-menu (never on this item today; covered so it cannot turn the text blue) |
 | `::before`, `::after` of the button (the underline pointer, `e--pointer-underline e--animation-grow`) | `fixtures/css/widget-nav-menu.min.css` (`.elementor-item:after`, `.e--pointer-underline .elementor-item:after`), sized and coloured in `fixtures/css/post-32.css` |
@@ -170,17 +170,19 @@ How the rules win (all checked in the fixture CSS; no ids, no `!important`; Cust
 |---|---|---|
 | post-32 `.elementor-32 .elementor-element.elementor-element-aea11fc .elementor-nav-menu--main .elementor-item` (colour `#27304d`, padding 8px 12px) and `.elementor-nav-menu .elementor-item` (DM Sans 15px/500) | 0,5,0 | button 0,5,2 |
 | the same + `:hover`, `:focus`, `.elementor-item-active`, `.highlighted` (colour `#0f5cd8`) | 0,6,0 | 0,6,2 |
-| container custom CSS, `@media (min-width:1025px) and (max-width:1219px)`: `.elementor-32 .elementor-element.elementor-element-fc83781 .elementor-nav-menu--main .elementor-item` (padding 8px, 14px) | 0,5,0 | button 0,5,2; other items `li:not(.lp-menu-calc) > a.elementor-item` 0,5,2 (6px) |
-| post-32 dropdown `... .elementor-nav-menu--dropdown a` (colour `#030922`, padding 14px 24px), `.elementor-nav-menu--dropdown .elementor-item` (16px/500) | 0,4,1 / 0,5,0 | 0,5,2 |
-| post-32 dropdown `a:hover`, `a:focus`, `a.elementor-item-active`, `a.highlighted` (`#0f5cd8` on `#eaf1fd`) | 0,5,1 | 0,6,2 |
-| widget-nav-menu `.elementor-nav-menu--dropdown .elementor-item:hover` (`#fff` on `#3f444b`) | 0,3,0 | 0,6,2 |
-| widget-nav-menu `.elementor-nav-menu--main .elementor-nav-menu a(:hover/:focus)` padding 13px 20px; `.elementor-nav-menu a` padding 10px 20px; `.elementor-nav-menu li` padding 0 | 0,2,1-0,3,1 / 0,1,1 | 0,5,2 (button), 0,4,1 (burger `li`) |
+| container custom CSS, `@media (min-width:1025px) and (max-width:1219px)`: `.elementor-32 .elementor-element.elementor-element-fc83781 .elementor-nav-menu--main .elementor-item` (padding 8px, 14px) | 0,5,0 | button 0,5,2 (9px); other items `li:not(.lp-menu-calc) > a.elementor-item` 0,5,2 (6px) |
+| post-32 dropdown `... .elementor-nav-menu--dropdown a` (colour `#030922`, padding 14px 24px), `.elementor-nav-menu--dropdown .elementor-item` (16px/500) | 0,4,1 / 0,5,0 | 0,6,2 |
+| post-32 dropdown `a:hover`, `a:focus`, `a.elementor-item-active`, `a.highlighted` (`#0f5cd8` on `#eaf1fd`) | 0,5,1 | 0,7,2 |
+| widget-nav-menu `.elementor-nav-menu--dropdown .elementor-item:hover` (`#fff` on `#3f444b`) | 0,3,0 | 0,7,2 |
+| widget-nav-menu `.elementor-nav-menu--main .elementor-nav-menu a(:hover/:focus)` padding 13px 20px; `.elementor-nav-menu a` padding 10px 20px; `.elementor-nav-menu li` padding 0 | 0,2,1-0,3,1 / 0,1,1 | 0,5,2 (desktop button), 0,6,2 (burger button), 0,5,1 (burger `li`) |
 | widget-nav-menu `.elementor-nav-menu--layout-horizontal .elementor-nav-menu>li:not(:first-child)>a` (1px start margin) | 0,3,2 | 0,5,2 |
 | pointer: `.elementor-item:after` (display), `.e--pointer-underline .elementor-item:after` (content), post-32 height/colour | 0,1,1 / 0,2,1 / up to 0,6,1 | `content: none; display: none` at 0,5,3 |
 | `ul.elementor-nav-menu--dropdown a` (8px transparent `border-inline-start`) | 0,1,2 | does not match: it targets sub-menu `ul`s only; the burger's top-level `ul` is `.elementor-nav-menu` (computed border 0, checked) |
-| Hello reset `a:focus-visible` (2px black outline + 4px white shadow), `a:hover, a:active` (`#336`) | 0,1,1 | 0,6,2 |
+| Hello reset `a:focus-visible` (2px black outline + 4px white shadow), `a:hover, a:active` (`#336`) | 0,1,1 | 0,6,2 (desktop) / 0,7,2 (burger) |
 | WordPress global styles | none match (`:root :where(.wp-element-button, .wp-block-button__link)` only) | |
 
-The section passes WordPress's CSSLint 1.0.4 ruleset (`errors`, `box-model`, `display-property-grouping`, `duplicate-properties`, `known-properties`, `outline-none`, `wp-includes/general-template.php:4382-4389`) with 0 errors and 0 warnings: no `:is()`, `:where()`, `:has()` or `@container`; the one `:not()` holds a single class. With the whole store.css on a cart page the button computes exactly as with section 17 alone (checked).
+The burger button also has `scroll-margin-bottom: 24px` (the `li`'s bottom padding): on a short window the panel is shorter than its content and scrolls, and Tab focus would otherwise scroll it only until the button's edge shows, cutting off the focus ring. With it the panel scrolls to its end (checked at 320-1024px wide and 360-880px high, static and sticky header).
+
+The section passes WordPress's CSSLint 1.0.4 ruleset (`errors`, `box-model`, `display-property-grouping`, `duplicate-properties`, `known-properties`, `outline-none`, `wp-includes/general-template.php:4382-4389`) with 0 errors and 1 warning, "Unknown property 'scroll-margin-bottom'" (CSSLint 1.0.4 predates the property; the Customizer blocks Publish only on errors). No `:is()`, `:where()`, `:has()` or `@container`; the one `:not()` holds a single class. With the whole store.css on a cart page the button computes exactly as with section 17 alone (checked).
 
 Contrast: white on `#0f5cd8` 5.93:1 (default), white on `#0b4cb8` 7.66:1 (hover, focus, current page). Focus ring: navy `#041950` on white 16.67:1.

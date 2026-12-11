@@ -19,6 +19,8 @@ Nothing is live yet. The steps below are for the lead.
   - Hover and keyboard focus: blue-dark `#0b4cb8` with a soft blue shadow. Keyboard focus also gets a 2px navy ring with a 2px gap. On the calculator page itself the button is blue-dark. The text stays white in every state.
   - It is vertically centred on the menu row. The header stays 82px tall: the button is 40px, but 2px negative margins top and bottom keep the 36px menu row, so the other items do not move.
 - **Burger menu (1024px and below):** a full-width rounded button under the links, inset 24px like the rows, 44px tall, white 16px/600 text centred, 12px above it and 24px below. Hover, focus and the calculator page: white on blue-dark.
+  - On a short window (a laptop at 200% zoom, a phone held sideways) the panel is shorter than its links and scrolls. Pressing Tab to the button scrolls the panel to its end (`scroll-margin-bottom: 24px`), so the whole focus ring and the space under the button show.
+- **Only the top-level item is styled**, in both menus. If the item is ever moved under a parent (Products, say), it shows as a normal sub-menu link, the same on desktop and in the burger menu.
 - **Reduced motion:** with `prefers-reduced-motion: reduce` the colour and shadow transitions are off.
 
 Screenshots for the client (scale 2) are in `previews/`:
@@ -40,7 +42,7 @@ At 1025-1219px Elementor's container CSS already shrinks the items (8px side pad
 In that range only, section 17 therefore:
 
 - sets the **other** desktop items' side padding from **8px to 6px** (`li:not(.lp-menu-calc) > a.elementor-item`; colour, font and everything else unchanged);
-- gives the button **10px** side padding and **10px** space before it (18px and 16px from 1220px).
+- gives the button **9px** side padding and **10px** space before it (18px and 16px from 1220px).
 
 Result: one row at every width from 1025px, with at least 29.8px to spare without a scrollbar and 12.8px with a 17px scrollbar (both at 1025px). From 1220px and in the burger menu, the other items are exactly as before.
 
@@ -67,7 +69,7 @@ Result: one row at every width from 1025px, with at least 29.8px to spare withou
    It becomes the last top-level item, right after Contact Us. Check with `wp menu item list invoice-page-header --fields=db_id,title,position,menu_item_parent`: "Cost Calculator" is last, parent 0.
    In wp-admin the same is Appearance > Menus > Invoice Page Header: add page 941, Navigation Label "Cost Calculator", CSS Classes `lp-menu-calc` (turn on "CSS Classes" under Screen Options), and keep it last.
 2. **Add the CSS**: Appearance > Customize > Additional CSS. Paste the whole of `menu-button.css` at the very end, after section 16, and Publish. The Customizer CSS then equals `shop/store-css/store.css`.
-   - Section 17 has no CSSLint messages (checked with WordPress's CSSLint 1.0.4 and its rule set: 0 errors, 0 warnings). If the checker shows errors, they come from the earlier sections; see the note at the top of store.css ("Update anyway").
+   - CSSLint (WordPress's CSSLint 1.0.4 with its rule set) gives section 17 **0 errors and 1 warning**: "Unknown property 'scroll-margin-bottom'" (CSSLint 1.0.4 is from 2016 and does not know the property; every current browser does). A warning does not block Publish: the Customizer only blocks on errors. If the checker shows errors, they come from the earlier sections; see the note at the top of store.css ("Update anyway").
    - Do steps 1 and 2 together. The CSS alone only tightens the other items at 1025-1219px; the item alone shows as a plain link (`test-out/unstyled-item-1440.png`).
 3. If the site uses a page cache, purge it (the menu is in the page HTML; the CSS is printed inline).
 4. **Check on the live site:**
@@ -75,6 +77,7 @@ Result: one row at every width from 1025px, with at least 29.8px to spare withou
    - Narrow the window to about 1030px (on Windows, with the scrollbar showing): still one line, and the cart icon still inside the header.
    - Open https://ledgerplus.ae/cost-calculator/: the button is blue-dark with white text.
    - Phone (or a window under 1025px): open the burger menu. The button is the last row, full width, and opens the calculator.
+   - Keyboard, short window (a window under 1025px wide at 200% zoom): open the burger menu, press Tab until the button. The panel scrolls to its end and the navy ring shows all round.
 
 ## Undo
 

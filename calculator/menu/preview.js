@@ -50,11 +50,17 @@ const SCROLLBAR = {
 	none: 'html{scrollbar-width:none}',
 	classic: '::-webkit-scrollbar{width:17px;height:17px;background:#f1f1f1}::-webkit-scrollbar-thumb{background:#c1c1c1;border:4px solid #f1f1f1;border-radius:9px}',
 };
+// Test-only, for the width sweeps: Elementor animates the items (all .4s) and the cart button (padding) when a
+// breakpoint is crossed, so a layout measured right after a resize is the old one. Without transitions every
+// measurement is the settled layout (cross-checked against pages left to settle, section 3).
+const NO_TRANSITIONS = '*,*::before,*::after{transition:none!important}';
 
 const BLUE = 'rgb(15, 92, 216)';
 const BLUE_DARK = 'rgb(11, 76, 184)';
 const WHITE = 'rgb(255, 255, 255)';
 const ROW_WIDTHS = [...range(1025, 1240), 1280, 1366, 1440];
+const SETTLE_WIDTHS = [1025, 1100, 1219, 1220, 1440]; // sweep values cross-checked against pages left to settle
+const MIN_SPARE = 2; // px the menu row must have left at every width, so sub-pixel differences cannot push the icons out
 const DROPDOWN_VIEWPORTS = [[320, 568], [360, 640], [390, 844], [768, 1024], [1024, 768]];
 
 function range(a, b) { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; }
@@ -87,7 +93,8 @@ function buildHtml(o) {
 		'<meta name="viewport" content="width=device-width, initial-scale=1"><title>Header mock</title>\n' +
 		`<style id="mock-fonts">${FONTS}</style>\n<style id="fixture-css">\n${FIXTURE_CSS}\n</style>\n` +
 		(o.block ? `<style id="wp-custom-css">\n${o.block === 'store' ? STORE : BLOCK}\n</style>\n` : '') +
-		`<style id="mock-scrollbar">${SCROLLBAR[o.scrollbar]}</style>\n</head>` +
+		`<style id="mock-scrollbar">${SCROLLBAR[o.scrollbar]}</style>\n` +
+		(o.notr ? `<style id="mock-no-transitions">${NO_TRANSITIONS}</style>\n` : '') + '</head>' +
 		`<body class="${BODY[o.page]}">${header}\n<main id="content" style="height:1400px;background:#f5f7fb"></main>\n` +
 		// test-only: a click on a link must not leave the mock (the links point at ledgerplus.ae)
 		'<script>document.addEventListener("click",function(e){if(e.target.closest("a"))e.preventDefault();},true);</script></body></html>';
@@ -96,7 +103,7 @@ function buildHtml(o) {
 const written = new Set();
 async function load(page, opts) {
 	const o = { item: true, block: true, page: 'home', scrollbar: 'none', ...opts };
-	const key = [o.item ? 'item' : 'noitem', o.block === 'store' ? 'storecss' : o.block ? 'css' : 'nocss', o.page, o.scrollbar].join('-');
+	const key = [o.item ? 'item' : 'noitem', o.block === 'store' ? 'storecss' : o.block ? 'css' : 'nocss', o.page, o.scrollbar].join('-') + (o.notr ? '-notr' : '');
 	const file = path.join(MOCKS, key + '.html');
 	if (!written.has(key)) { fs.writeFileSync(file, buildHtml(o)); written.add(key); }
 	await page.goto(pathToFileURL(file).href);
@@ -243,6 +250,55 @@ function snapshot(props) {
 	});
 }
 
+// Probes for the scope check: the same nav widget printed in a footer and in a popup (same WordPress menu, so
+// with the lp-menu-calc item), and an lp-menu-calc item inside every header sub-menu (the item moved under a
+// parent; WordPress then prints its link as a.elementor-sub-item). Sub-menus are shown, as SmartMenus does.
+function addProbes() {
+	const widget = document.querySelector('.elementor-location-header .elementor-widget-nav-menu');
+	for (const [where, n] of [['footer', 77], ['popup', 88]]) {
+		const wrap = document.createElement('div');
+		wrap.className = `elementor elementor-${n} elementor-location-${where}`;
+		const copy = widget.cloneNode(true);
+		copy.querySelectorAll('[id]').forEach((e) => { e.id += '-' + n; });
+		wrap.appendChild(copy);
+		document.body.appendChild(wrap);
+	}
+	let subs = 0;
+	document.querySelectorAll('.elementor-location-header ul.sub-menu').forEach((ul) => {
+		const li = document.createElement('li');
+		li.className = 'lp-menu-calc menu-item menu-item-type-post_type menu-item-object-page menu-item-1001';
+		li.dataset.probe = ul.closest('.elementor-nav-menu--main') ? 'main' : 'burger';
+		li.innerHTML = '<a href="https://ledgerplus.ae/cost-calculator/" class="elementor-sub-item">Cost Calculator</a>';
+		ul.appendChild(li);
+		ul.style.display = 'block';
+		subs++;
+	});
+	return {
+		copies: document.querySelectorAll('.elementor-location-footer, .elementor-location-popup').length,
+		items: document.querySelectorAll('.elementor-location-footer li.lp-menu-calc, .elementor-location-popup li.lp-menu-calc').length, // 2 per copy
+		subs,
+	};
+}
+
+function probeSnapshot([sel, props]) {
+	return [...document.querySelectorAll(sel)].map((e, i) => {
+		const pr = e.closest('[data-probe]');
+		const where = pr ? `${pr.dataset.probe} sub-menu` : e.closest('.elementor-location-footer') ? 'footer' : 'popup';
+		const cs = getComputedStyle(e);
+		const o = { key: `${i} ${where} ${e.tagName.toLowerCase()}.${[...e.classList].slice(0, 2).join('.')}` + (e.matches('a') ? ` "${e.textContent.trim()}"` : ''), s: {} };
+		for (const p of props) o.s[p] = cs.getPropertyValue(p);
+		const r = e.getBoundingClientRect();
+		o.s['(box width)'] = r.width.toFixed(2); o.s['(box height)'] = r.height.toFixed(2);
+		if (e.matches('a')) {
+			for (const pe of ['::before', '::after']) {
+				const ps = getComputedStyle(e, pe);
+				for (const p of ['content', 'display', 'width', 'height', 'opacity']) o.s[pe + ' ' + p] = ps.getPropertyValue(p);
+			}
+		}
+		return o;
+	});
+}
+
 const STYLE_PROPS = ['color', 'background-color', 'background-image', 'font-family', 'font-size', 'font-weight', 'font-style',
 	'line-height', 'letter-spacing', 'text-transform', 'text-decoration-line', 'text-align', 'white-space',
 	'padding-top', 'padding-right', 'padding-bottom', 'padding-left', 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
@@ -367,9 +423,9 @@ async function collectStates(page, where, loadOpts, prep) {
 		const sweep = { none: {}, classic: {} };
 		for (const sb of ['none', 'classic']) {
 			const base = await newPage(); const fin = await newPage();
-			await load(base, { item: false, block: false, scrollbar: sb });
-			await load(fin, { scrollbar: sb });
-			const f = { row: [], height: [], overflow: [], minSpare: Infinity, minSpareAt: 0, minGap: Infinity, maxGap: 0, gapBad: [], itemGaps: new Set(), btnH: new Set(), centre: [] };
+			await load(base, { item: false, block: false, scrollbar: sb, notr: true });
+			await load(fin, { scrollbar: sb, notr: true });
+			const f = { row: [], height: [], overflow: [], minSpare: Infinity, minSpareAt: 0, minGap: Infinity, maxGap: 0, gapBad: [], itemGaps: new Set(), btnH: new Set(), centre: [], at: {} };
 			for (let w = 320; w <= 1440; w++) {
 				await Promise.all([base.setViewportSize({ width: w, height: 300 }), fin.setViewportSize({ width: w, height: 300 })]);
 				const [b, m, o] = await Promise.all([base.evaluate(measureRow), fin.evaluate(measureRow), fin.evaluate(measureOverflow)]);
@@ -388,6 +444,7 @@ async function collectStates(page, where, loadOpts, prep) {
 					if (Math.abs(m.headerH - 82) > 0.01) errs.push(`header ${m.headerH}`);
 					const spare = m.firstLi.l - m.mainNav.l;
 					if (spare < f.minSpare) { f.minSpare = spare; f.minSpareAt = w; }
+					if (SETTLE_WIDTHS.includes(w)) f.at[w] = { spare, cart: m.cart.r, btn: m.btn.l };
 					const gap = m.btn.l - m.contactText.r;
 					f.minGap = Math.min(f.minGap, gap); f.maxGap = Math.max(f.maxGap, gap);
 					f.itemGaps.add(m.itemGap.toFixed(0));
@@ -407,9 +464,32 @@ async function collectStates(page, where, loadOpts, prep) {
 				f.gapBad.slice(0, 4).join(', ') || `${f.minGap.toFixed(1)}-${f.maxGap.toFixed(1)}px (between other items: ${[...f.itemGaps].join('/')}px)`);
 			check(`header height equals the baseline (no item, no CSS) at every width 320-1440, ${label}`, f.height.length === 0, f.height.slice(0, 6).join(', '));
 			check(`no horizontal overflow at any width 320-1440, burger closed, ${label}`, f.overflow.length === 0, f.overflow.slice(0, 4).join(' || '));
+			check(`headroom: at least ${MIN_SPARE}px left in the menu row at every width 1025-1440, ${label}`, f.minSpare >= MIN_SPARE,
+				`least ${f.minSpare.toFixed(2)}px at ${f.minSpareAt}px`);
+
+			// The sweep resizes 1px at a time and measures at once (transitions off). Cross-check it against a page
+			// loaded at the width with transitions on and left to settle: same free space, cart and button position.
+			{
+				const unsettled = [];
+				const s = await newPage();
+				for (const w of SETTLE_WIDTHS) {
+					await s.setViewportSize({ width: w, height: 300 });
+					await load(s, { scrollbar: sb });
+					await s.waitForTimeout(600);
+					const m = await s.evaluate(measureRow);
+					const v = { spare: m.firstLi.l - m.mainNav.l, cart: m.cart.r, btn: m.btn.l };
+					const sw = f.at[w];
+					if (!sw || ['spare', 'cart', 'btn'].some((k) => Math.abs(sw[k] - v[k]) > 0.05)) {
+						unsettled.push(`${w}: sweep ${sw ? sw.spare.toFixed(2) : '?'} vs settled ${v.spare.toFixed(2)}px free`);
+					}
+				}
+				await s.context().close();
+				check(`the width sweep measures the settled layout (free space, cart and button position equal a page left to settle at ${SETTLE_WIDTHS.join(', ')}), ${label}`,
+					unsettled.length === 0, unsettled.join(', ') || `free space ${SETTLE_WIDTHS.map((w) => f.at[w].spare.toFixed(2)).join(' / ')}px`);
+			}
 
 			// burger open, every width 320-1024 (Elementor re-stretches the panel on resize)
-			await load(fin, { scrollbar: sb });
+			await load(fin, { scrollbar: sb, notr: true });
 			await fin.setViewportSize({ width: 1024, height: 768 });
 			await openBurger(fin);
 			const openBad = [];
@@ -479,6 +559,45 @@ async function collectStates(page, where, loadOpts, prep) {
 			await A.context().close(); await B.context().close();
 		}
 
+		/* 4b. Scope: nothing outside the top-level item of the header menus changes (footer and popup copies of the
+		   menu, the item inside a sub-menu), with the block vs without, by default, on hover and on keyboard focus */
+		{
+			const p = await newPage();
+			const cdp = await p.context().newCDPSession(p);
+			await cdp.send('DOM.enable'); await cdp.send('CSS.enable');
+			const PROBES = '.elementor-location-footer *, .elementor-location-popup *, li[data-probe], li[data-probe] *';
+			const diffs = []; let compared = 0, elements = 0, count = null;
+			for (const [w, h, burger] of [[1440, 500], [1100, 500], [1025, 500], [1024, 768, true], [390, 844, true]]) {
+				await p.setViewportSize({ width: w, height: h });
+				await load(p, { notr: true });
+				if (burger) await openBurger(p);
+				count = await p.evaluate(addProbes);
+				const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+				const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '.elementor-location-footer a, .elementor-location-popup a, li[data-probe] > a' });
+				for (const forced of [[], ['hover'], ['focus', 'focus-visible']]) {
+					for (const id of nodeIds) await cdp.send('CSS.forcePseudoState', { nodeId: id, forcedPseudoClasses: forced });
+					const on = await p.evaluate(probeSnapshot, [PROBES, STYLE_PROPS]);
+					await p.evaluate(() => { document.getElementById('wp-custom-css').disabled = true; });
+					const off = await p.evaluate(probeSnapshot, [PROBES, STYLE_PROPS]);
+					await p.evaluate(() => { document.getElementById('wp-custom-css').disabled = false; });
+					const label = `${w}${burger ? ' burger open' : ''} ${forced.join('+') || 'default'}`;
+					elements += on.length;
+					if (on.length !== off.length) { diffs.push(`${label}: element count ${off.length} vs ${on.length}`); continue; }
+					on.forEach((e, i) => {
+						for (const k of Object.keys(e.s)) {
+							compared++;
+							if (e.s[k] !== off[i].s[k]) diffs.push(`${label} ${e.key} ${k}: ${off[i].s[k]} -> ${e.s[k]}`);
+						}
+					});
+				}
+			}
+			await p.context().close();
+			check('scope: the menu printed in a footer or a popup, and the item inside a sub-menu (desktop and burger), look the same with and without the block (default, hover, keyboard focus)',
+				diffs.length === 0 && count.copies === 2 && count.items === 4 && count.subs === 4,
+				diffs.length ? diffs.slice(0, 6).join(' || ') + (diffs.length > 6 ? ` (+${diffs.length - 6} more)` : '')
+					: `${count.copies} menu copies (${count.items} items), ${count.subs} sub-menu items; ${elements} elements, ${compared} values compared at 1440, 1100, 1025 and burger 1024, 390`);
+		}
+
 		/* 5. Button states: white on blue, no underline, contrast, focus ring */
 		const stateSets = [];
 		{
@@ -489,9 +608,10 @@ async function collectStates(page, where, loadOpts, prep) {
 			}
 			await p.setViewportSize({ width: 1025, height: 300 });
 			stateSets.push({ label: 'desktop 1025 17px scrollbar', s: await collectStates(p, 'main', { scrollbar: 'classic' }) });
-			for (const [w, h] of [[1024, 768], [390, 844], [320, 568]]) {
+			// 720x450 = a 1440x900 window at 200% zoom: the panel is shorter than its content and scrolls
+			for (const [w, h] of [[1024, 768], [390, 844], [320, 568], [720, 450]]) {
 				await p.setViewportSize({ width: w, height: h });
-				stateSets.push({ label: `burger ${w}`, s: await collectStates(p, 'drop', {}, openBurger) });
+				stateSets.push({ label: `burger ${w}x${h}`, s: await collectStates(p, 'drop', {}, openBurger) });
 			}
 			await p.context().close();
 		}
@@ -535,6 +655,51 @@ async function collectStates(page, where, loadOpts, prep) {
 			}
 			check('keyboard focus (Tab): 2px navy ring, offset 2px, not clipped by the panel, the header or the window; no ring after a mouse click',
 				ring.length === 0, ring.slice(0, 6).join(' || ') || stateSets.map(({ label, s }) => `${label}: ${s.tabs} Tabs`).join(', '));
+		}
+
+		/* 5b. Burger on short windows: Tab from Contact Us to the button scrolls the panel. The ring must not be cut
+		   by the panel or the window, and the panel must scroll to its end (the 24px under the button shows).
+		   Also with the header fixed to the top (the live header is sticky: Elementor fixes it once the page scrolls). */
+		{
+			const p = await newPage();
+			const bad = []; let n = 0, scrolled = 0;
+			for (const sticky of [false, true]) {
+				for (const w of [320, 390, 720, 768, 1024]) {
+					await p.setViewportSize({ width: w, height: 800 });
+					await load(p, { notr: true });
+					if (sticky) {
+						await p.evaluate(() => {
+							const con = document.querySelector('.elementor-location-header > .e-con');
+							Object.assign(con.style, { position: 'fixed', top: '0px', left: '0px', width: document.documentElement.clientWidth + 'px', zIndex: 99 });
+						});
+					}
+					await openBurger(p);
+					for (let h = 360; h <= 880; h += 20) {
+						await p.setViewportSize({ width: w, height: h });
+						await p.evaluate(elementorBurger, true); // as Elementor does on resize (also sets --menu-height)
+						await p.evaluate((sel) => {
+							const panel = document.querySelector(sel).closest('nav');
+							panel.scrollTop = 0; window.scrollTo(0, 0);
+							panel.querySelector(':scope > ul > li.menu-item-122 > a').focus();
+						}, SEL.drop);
+						await p.keyboard.press('Tab');
+						const m = await p.evaluate((sel) => {
+							const a = document.querySelector(sel), panel = a.closest('nav');
+							return { on: document.activeElement === a, fv: a.matches(':focus-visible'), max: panel.scrollHeight - panel.clientHeight, st: panel.scrollTop };
+						}, SEL.drop);
+						const r = await p.evaluate(ringClip, SEL.drop);
+						const tag = `${sticky ? 'sticky ' : ''}${w}x${h}`;
+						n++;
+						if (m.max > 0) scrolled++;
+						if (!m.on || !m.fv) bad.push(`${tag}: Tab did not reach the button`);
+						else if (r.cut.length) bad.push(`${tag}: ring cut by ${r.cut.join(', ')} (ring bottom ${r.ring.b.toFixed(1)}, panel scrolled ${m.st}/${m.max}px)`);
+						else if (m.max > 0 && Math.abs(m.st - m.max) > 1) bad.push(`${tag}: panel scrolled ${m.st}/${m.max}px`);
+					}
+				}
+			}
+			check('burger on short windows (320, 390, 720, 768, 1024 wide; 360-880 high; static and sticky header): Tab to the button shows the whole focus ring and scrolls the panel to its end',
+				bad.length === 0, bad.slice(0, 5).join(' || ') + (bad.length > 5 ? ` (+${bad.length - 5} more)` : '') || `${n} windows, ${scrolled} with a scrolling panel`);
+			await p.context().close();
 		}
 
 		/* 6. Burger panel: the button inside the window and the panel, inset 24px, one line */
@@ -660,7 +825,8 @@ async function collectStates(page, where, loadOpts, prep) {
 			await shoot(OUT, 1, 'menu-390-open-hover', [390, 844], {}, burgerHover);
 			await shoot(OUT, 1, 'menu-390-open-keyboard-focus', [390, 844], {}, burgerFocus);
 			await shoot(OUT, 1, 'menu-1024-open-keyboard-focus', [1024, 768], {}, burgerFocus);
-			check('screenshots written', shots.length === 25, `${shots.length} files: previews/ x8 (scale 2), test-out/ x17 (scale 1)`);
+			await shoot(OUT, 2, 'menu-720x450-open-keyboard-focus-scale2', [720, 450], {}, burgerFocus); // 1440x900 at 200% zoom
+			check('screenshots written', shots.length === 26, `${shots.length} files: previews/ x8 (scale 2), test-out/ x18 (scale 1, one at 2)`);
 		}
 	} catch (err) {
 		check('script ran to the end', false, err && err.stack ? err.stack.split('\n').slice(0, 3).join(' ') : String(err));

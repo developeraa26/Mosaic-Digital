@@ -9,7 +9,7 @@
  * and menu-button.css printed last, as WordPress prints the Customizer CSS (wp-custom-css).
  *
  * - previews/  client screenshots, deviceScaleFactor 2
- * - test-out/  mock pages, extra screenshots at scale 1, results.json (git-ignored)
+ * - test-out/  mock pages, extra screenshots (scale 1, one at 2), results.json (git-ignored)
  *
  * Prints PASS / FAIL lines and exits 1 on any FAIL. No network: every request that is not file: or
  * data: is aborted and reported. Set MENU_CSS=<file> to try another stylesheet (output: test-out/trial/).
@@ -572,6 +572,8 @@ async function collectStates(page, where, loadOpts, prep) {
 				await load(p, { notr: true });
 				if (burger) await openBurger(p);
 				count = await p.evaluate(addProbes);
+				// the copied panels start Elementor's .3s open animation (hide-scroll: overflow hidden); end it now
+				await p.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
 				const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
 				const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: '.elementor-location-footer a, .elementor-location-popup a, li[data-probe] > a' });
 				for (const forced of [[], ['hover'], ['focus', 'focus-visible']]) {

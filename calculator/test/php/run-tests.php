@@ -168,7 +168,7 @@ lp_test_reset();
 
 /* ====================================================================== Boot */
 section( 'Boot' );
-check( 'constants defined, version 1.1.0', defined( 'LP_CALC_VERSION' ) && '1.1.0' === LP_CALC_VERSION && LP_CALC_FILE === realpath( $plugin ) || LP_CALC_FILE === $plugin );
+check( 'constants defined, version 1.2.0', defined( 'LP_CALC_VERSION' ) && '1.2.0' === LP_CALC_VERSION && LP_CALC_FILE === realpath( $plugin ) || LP_CALC_FILE === $plugin );
 check( 'LP_CALC_DIR / LP_CALC_URL', '/' === substr( LP_CALC_DIR, -1 ) && 0 === strpos( LP_CALC_URL, 'https://' ) );
 foreach ( array( 'LP_Calc_Pricing', 'LP_Calc_PDF', 'LP_Calc_Quote_PDF', 'LP_Calc_Mailer', 'LP_Calc_Elementor', 'LP_Calc_Shortcode' ) as $class ) {
 	check( "class $class", class_exists( $class, false ) );
@@ -183,28 +183,32 @@ LP_Calc_Shortcode::init();
 check( 'loading twice / init twice adds no hooks', 1 === lp_test_hook_count( 'elementor_pro/forms/validation' ) && 1 === lp_test_hook_count( 'elementor_pro/forms/process' ) && 1 === lp_test_hook_count( 'init' ) );
 do_action( 'init' );
 check( 'shortcode registered on init', isset( $GLOBALS['lp_test']['shortcodes']['lp_package_calculator'] ) );
-check( 'assets registered: version 1.1.0 (LP_CALC_VERSION), jquery dependency, footer', '1.1.0' === $GLOBALS['lp_test']['scripts']['lp-calc']['ver'] && array( 'jquery' ) === $GLOBALS['lp_test']['scripts']['lp-calc']['deps'] && true === $GLOBALS['lp_test']['scripts']['lp-calc']['footer'] && '1.1.0' === $GLOBALS['lp_test']['styles']['lp-calc']['ver'] );
+check( 'assets registered: version 1.2.0 (LP_CALC_VERSION), jquery dependency, footer', '1.2.0' === $GLOBALS['lp_test']['scripts']['lp-calc']['ver'] && array( 'jquery' ) === $GLOBALS['lp_test']['scripts']['lp-calc']['deps'] && true === $GLOBALS['lp_test']['scripts']['lp-calc']['footer'] && '1.2.0' === $GLOBALS['lp_test']['styles']['lp-calc']['ver'] );
 $head = file_get_contents( $plugin );
-foreach ( array( 'Plugin Name:       Ledger Plus Package Calculator', 'Version:           1.1.0', 'Requires at least: 6.0', 'Requires PHP:      7.4', 'Text Domain:       ledgerplus-calculator' ) as $h ) {
+foreach ( array( 'Plugin Name:       Ledger Plus Package Calculator', 'Version:           1.2.0', 'Requires at least: 6.0', 'Requires PHP:      7.4', 'Text Domain:       ledgerplus-calculator' ) as $h ) {
 	check( "header: $h", false !== strpos( $head, $h ) );
 }
 $readme = file_get_contents( dirname( $plugin ) . '/readme.txt' );
-check( 'readme.txt: Stable tag 1.1.0 and a 1.1.0 changelog entry', false !== strpos( $readme, "Stable tag: 1.1.0\n" ) && false !== strpos( $readme, "= 1.1.0 =\n* Prices show only after the visitor sends their details; the page no longer contains prices." ) );
+check( 'readme.txt: Stable tag 1.2.0 and a 1.2.0 changelog entry above 1.1.0', false !== strpos( $readme, "Stable tag: 1.2.0\n" ) && false !== strpos( $readme, "== Changelog ==\n\n= 1.2.0 =\n* Annual transactions read \"Up to …\". Corporate Tax is filing only (one price, whatever the registration status). The thank-you screen shows the total; the per-service breakdown is in the PDF quotation." ) && false !== strpos( $readme, "= 1.1.0 =\n* Prices show only after the visitor sends their details; the page no longer contains prices." ) );
+check( 'readme.txt: documents the price key ct and the 1.1.0 key ct_registered', false !== strpos( $readme, 'with one price key, `ct`' ) && false !== strpos( $readme, 'the filter still gets `ct_registered` and `ct_not_registered`, both set to the filing price, and when the filter leaves `ct` unchanged, `ct_registered` is used as the filing price, whether the filter sets it or adjusts it. `ct_not_registered` is no longer used.' ) );
 
 /* ====================================================================== Config */
 section( 'Config' );
 $c = LP_Calc_Pricing::config();
 check( 'currency, vat_included, vat_rate', 'AED' === $c['currency'] && true === $c['vat_included'] && 5 === $c['vat_rate'] );
 check( '8 business types in order', array( 'Trading / Wholesale', 'Retail', 'Restaurant / Hospitality', 'E-commerce', 'Construction / Contracting', 'Real Estate', 'Professional Services', 'Other' ) === array_column( $c['business_types'], 'value' ) );
-check( 'transactions values and labels', array( 1000, 2000, 3000, 4000, 5000, 10000, 20000, 30000, 40000, 50000 ) === array_column( $c['transactions'], 'value' ) && '1,000 transactions a year' === $c['transactions'][0]['label'] && '50,000 transactions a year' === $c['transactions'][9]['label'] );
+check( 'transactions values and "Up to" labels', array( 1000, 2000, 3000, 4000, 5000, 10000, 20000, 30000, 40000, 50000 ) === array_column( $c['transactions'], 'value' ) && 'Up to 1,000 transactions a year' === $c['transactions'][0]['label'] && 'Up to 50,000 transactions a year' === $c['transactions'][9]['label'] && 10 === count( array_filter( array_column( $c['transactions'], 'label' ), function ( $l ) { return 1 === preg_match( '/^Up to \d{1,2},000 transactions a year$/', $l ); } ) ) );
 check( 'reports_options 1-4', array( 1, 2, 3, 4 ) === $c['reports_options'] );
 check( 'employees value/label', array( array( 'value' => 'up_to_20', 'label' => 'Up to 20 employees' ), array( 'value' => 'over_20', 'label' => 'More than 20 employees' ) ) === $c['employees'] );
 check( 'statuses value/label', array( array( 'value' => 'registered', 'label' => 'Already registered' ), array( 'value' => 'not_registered', 'label' => 'Not registered' ) ) === $c['statuses'] );
 check( '9 services in table order', LP_Calc_Pricing::SERVICE_KEYS === array_column( $c['services'], 'key' ) );
 $hints = array_column( $c['services'], 'hint', 'key' );
-check( 'service hints', 'AED 2,000 a year' === $hints['accounting'] && 'AED 500 per report' === $hints['reports'] && 'From AED 2,000 a year' === $hints['vat'] && 'From AED 1,500 a year' === $hints['ct'] && 'AED 500 per 1,000 transactions' === $hints['einvoicing'] && 'Included' === $hints['account_manager'], json_encode( $hints ) );
+check( 'service hints', 'AED 2,000 a year' === $hints['accounting'] && 'AED 500 per report' === $hints['reports'] && 'From AED 2,000 a year' === $hints['vat'] && 'AED 1,500 a year' === $hints['ct'] && 'AED 500 per 1,000 transactions' === $hints['einvoicing'] && 'Included' === $hints['account_manager'], json_encode( $hints ) );
 check( 'every service has key, label, hint', count( array_filter( $c['services'], function ( $s ) { return isset( $s['key'], $s['label'], $s['hint'] ) && '' !== $s['label']; } ) ) === 9 );
 check( 'prices', LP_Calc_Pricing::default_prices() === $c['prices'] && 2000 === $c['prices']['accounting'] && 500 === $c['prices']['einvoicing_per_1000'] && 0 === $c['prices']['account_manager'] );
+check( 'prices: one Corporate Tax key, ct = 1,500 (filing only); the 1.1.0 keys are gone', 1500 === $c['prices']['ct'] && ! isset( $c['prices']['ct_registered'] ) && ! isset( $c['prices']['ct_not_registered'] ) && array( 'accounting', 'report_each', 'vat', 'vat_registration', 'ct', 'payroll', 'payroll_over_20', 'expense', 'invoicing', 'einvoicing_per_1000', 'account_manager' ) === array_keys( LP_Calc_Pricing::default_prices() ) );
+$ct_service = $c['services'][3];
+check( 'service ct: "Corporate Tax filing", "Your annual Corporate Tax return, filed for you."', 'ct' === $ct_service['key'] && 'Corporate Tax filing' === $ct_service['label'] && 'Your annual Corporate Tax return, filed for you.' === $ct_service['description'] );
 check( 'config is JSON-encodable', false !== wp_json_encode( $c ) );
 check( 'config() keeps every key of 1.0.0 (the server prices with it)', array( 'currency', 'vat_included', 'vat_rate', 'total_label', 'business_types', 'transactions', 'reports_options', 'employees', 'statuses', 'services', 'prices', 'defaults' ) === array_keys( $c ) );
 check( 'service descriptions state no price', array() === lp_test_amounts( implode( "\n", array_column( $c['services'], 'description' ) ) ) && 'One point of contact for your account.' === $c['services'][8]['description'], json_encode( array_column( $c['services'], 'description' ) ) );
@@ -238,7 +242,7 @@ $bfs = implode( "\n", lp_test_strings( $bf ) ) . wp_json_encode( $bf );
 check( 'filtered: no amount and no filtered price', array() === lp_test_amounts( $bfs ) && false === strpos( $bfs, '2150' ) && false === strpos( $bfs, '2,150' ) && false === strpos( $bfs, '650' ) );
 check( 'mentions_price(): AED, extra charge; not scope words', LP_Calc_Pricing::mentions_price( 'From aed 500' ) && LP_Calc_Pricing::mentions_price( 'at no extra charge' ) && ! LP_Calc_Pricing::mentions_price( 'Registration included if you are not registered.' ) && ! LP_Calc_Pricing::mentions_price( 'Daedalus Trading' ) );
 $priced   = array( 'now AED2,150', 'from 2,150 dirhams', 'Dhs 1,000 a year', 'د.إ 900', 'One point of contact, Included.', 'AED 500 per report', 'Bookkeeping all year, from 2,000 a year.', 'Payroll from 1000 a year', 'USD 99', '$99 a month', 'at no charge' );
-$unpriced = array( '1,000 transactions a year', '50,000 transactions a year', 'Up to 20 employees', 'More than 20 employees', 'Estimated annual total (incl. 5% VAT)', 'Financial reports each quarter, 1 to 4 a year.', 'UAE e-invoicing, priced by your annual transactions.', 'One point of contact for your account.', 'Registration included if you are not registered.', 'Daedalus Trading', 'Retail', '4 reports a year' );
+$unpriced = array( '1,000 transactions a year', '50,000 transactions a year', 'Up to 1,000 transactions a year', 'Up to 50,000 transactions a year', 'Annual Corporate Tax return', 'Your annual Corporate Tax return, filed for you.', 'Up to 20 employees', 'More than 20 employees', 'Estimated annual total (incl. 5% VAT)', 'Financial reports each quarter, 1 to 4 a year.', 'UAE e-invoicing, priced by your annual transactions.', 'One point of contact for your account.', 'Registration included if you are not registered.', 'Daedalus Trading', 'Retail', '4 reports a year' );
 check( 'mentions_price(): other spellings of a price', array() === array_values( array_filter( $priced, function ( $t ) { return ! LP_Calc_Pricing::mentions_price( $t ); } ) ), json_encode( array_values( array_filter( $priced, function ( $t ) { return ! LP_Calc_Pricing::mentions_price( $t ); } ) ) ) );
 check( 'mentions_price(): counts and the default texts are not prices', array() === array_values( array_filter( $unpriced, array( 'LP_Calc_Pricing', 'mentions_price' ) ) ), json_encode( array_values( array_filter( $unpriced, array( 'LP_Calc_Pricing', 'mentions_price' ) ) ) ) );
 check( 'mentions_price(): a filtered price as a bare number', LP_Calc_Pricing::mentions_price( 'Bookkeeping, 2,150 a year', array( 'accounting' => 2150 ) ) && ! LP_Calc_Pricing::mentions_price( 'Bookkeeping, 2,150 a year' ) );
@@ -284,12 +288,16 @@ check( 'strict filter: an added option with a priced value or label is left out'
 check( 'strict filter: reports options as numbers only', array( 2, 4 ) === $bx['reports_options'] );
 check( 'strict filter: defaults limited to what the page offers', array( 'transactions' => 1000, 'reports' => 4, 'services' => array( 'einvoicing' ) ) === $bx['defaults'], json_encode( $bx['defaults'] ) );
 check( 'strict filter: a priced total label falls back to the plugin label', LP_Calc_Pricing::TOTAL_LABEL === $bx['total_label'] );
-check( 'strict filter: package lines use the clean labels', array( 'More than 20 employees', '1,000 transactions a year' ) === array_column( LP_Calc_Pricing::package_lines( array( 'services' => array( 'payroll', 'einvoicing' ), 'employees' => 'over_20', 'transactions' => 1000 ), $bx ), 'detail' ) );
+check( 'strict filter: package lines use the clean labels', array( 'More than 20 employees', 'Up to 1,000 transactions a year' ) === array_column( LP_Calc_Pricing::package_lines( array( 'services' => array( 'payroll', 'einvoicing' ), 'employees' => 'over_20', 'transactions' => 1000 ), $bx ), 'detail' ) );
 
 $pk = LP_Calc_Pricing::package_lines( LP_Calc_Pricing::normalize( array( 'business' => 'Trading / Wholesale', 'transactions' => '1000', 'vat_status' => 'registered', 'ct_status' => 'not_registered', 'employees' => 'up_to_20', 'services' => 'accounting,vat,ct,payroll' ) )['selection'] );
-check( 'package_lines(): Excel example', array( array( 'key' => 'accounting', 'label' => 'Accounting and bookkeeping', 'detail' => 'Annual service' ), array( 'key' => 'vat', 'label' => 'VAT returns filing and compliance', 'detail' => 'Already VAT registered' ), array( 'key' => 'ct', 'label' => 'Corporate Tax registration and filing', 'detail' => 'Includes Corporate Tax registration' ), array( 'key' => 'payroll', 'label' => 'Payroll and WPS support', 'detail' => 'Up to 20 employees' ) ) === $pk, json_encode( $pk ) );
+check( 'package_lines(): Excel example', array( array( 'key' => 'accounting', 'label' => 'Accounting and bookkeeping', 'detail' => 'Annual service' ), array( 'key' => 'vat', 'label' => 'VAT returns filing and compliance', 'detail' => 'Already VAT registered' ), array( 'key' => 'ct', 'label' => 'Corporate Tax filing', 'detail' => 'Annual Corporate Tax return' ), array( 'key' => 'payroll', 'label' => 'Payroll and WPS support', 'detail' => 'Up to 20 employees' ) ) === $pk, json_encode( $pk ) );
 $pk = LP_Calc_Pricing::package_lines( array( 'services' => array( 'reports', 'vat', 'ct', 'payroll', 'einvoicing', 'account_manager' ), 'reports' => 1, 'vat_status' => 'not_registered', 'ct_status' => 'registered', 'employees' => 'over_20', 'transactions' => 20000 ) );
-check( 'package_lines(): details without prices', array( '1 report a year', 'Includes VAT registration', 'Already registered for Corporate Tax', 'More than 20 employees', '20,000 transactions a year', 'One point of contact' ) === array_column( $pk, 'detail' ), json_encode( array_column( $pk, 'detail' ) ) );
+check( 'package_lines(): details without prices, "Up to" volume', array( '1 report a year', 'Includes VAT registration', 'Annual Corporate Tax return', 'More than 20 employees', 'Up to 20,000 transactions a year', 'One point of contact' ) === array_column( $pk, 'detail' ), json_encode( array_column( $pk, 'detail' ) ) );
+foreach ( array( 'registered', 'not_registered', '' ) as $ct ) {
+	$pk = LP_Calc_Pricing::package_lines( array( 'services' => array( 'ct' ), 'ct_status' => $ct ) );
+	check( "package_lines(): ct ($ct) \"Corporate Tax filing: Annual Corporate Tax return\", no registration wording", array( array( 'key' => 'ct', 'label' => 'Corporate Tax filing', 'detail' => 'Annual Corporate Tax return' ) ) === $pk && 0 === preg_match( '/regist/i', $pk[0]['detail'] ), json_encode( $pk ) );
+}
 
 /* ====================================================================== Pricing rules */
 section( 'Pricing rules' );
@@ -303,10 +311,12 @@ $q = quote( array( 'services' => 'vat', 'vat_status' => 'registered' ) );
 check( 'VAT registered 2,000 "Already VAT registered"', 2000 === $q['total'] && 'Already VAT registered' === $q['lines'][0]['detail'] );
 $q = quote( array( 'services' => 'vat', 'vat_status' => 'not_registered' ) );
 check( 'VAT not registered 2,500 "Includes VAT registration (AED 500)"', 2500 === $q['total'] && 'Includes VAT registration (AED 500)' === $q['lines'][0]['detail'] );
-$q = quote( array( 'services' => 'ct', 'ct_status' => 'registered' ) );
-check( 'CT registered 1,500', 1500 === $q['total'] && 'Already registered for Corporate Tax' === $q['lines'][0]['detail'] );
-$q = quote( array( 'services' => 'ct', 'ct_status' => 'not_registered' ) );
-check( 'CT not registered 2,000', 2000 === $q['total'] && 'Includes Corporate Tax registration' === $q['lines'][0]['detail'] );
+foreach ( array( 'registered', 'not_registered' ) as $ct ) {
+	$q = quote( array( 'services' => 'ct', 'ct_status' => $ct ) );
+	check( "CT filing ($ct): 1,500, \"Annual Corporate Tax return\", no registration wording", 1500 === $q['total'] && 'Corporate Tax filing' === $q['lines'][0]['label'] && 'Annual Corporate Tax return' === $q['lines'][0]['detail'] && 0 === preg_match( '/regist/i', $q['lines'][0]['detail'] ), json_encode( $q['lines'] ) );
+}
+check( 'CT status changes no price: every service, both statuses, same total', quote( array( 'services' => implode( ',', LP_Calc_Pricing::SERVICE_KEYS ), 'ct_status' => 'registered' ) ) === quote( array( 'services' => implode( ',', LP_Calc_Pricing::SERVICE_KEYS ), 'ct_status' => 'not_registered' ) ) );
+check( 'CT status still required (step 3 question kept)', 'Tell us whether your business is registered for Corporate Tax.' === ( sel( array( 'ct_status' => '' ) )['errors']['ct_status'] ?? '' ) );
 $q = quote( array( 'services' => 'payroll', 'employees' => 'up_to_20' ) );
 check( 'payroll up to 20: 1,000', 1000 === $q['total'] && 'Up to 20 employees' === $q['lines'][0]['detail'] );
 $q = quote( array( 'services' => 'payroll', 'employees' => 'over_20' ) );
@@ -318,7 +328,8 @@ foreach ( LP_Calc_Pricing::TRANSACTIONS as $t ) {
 	check( "e-invoicing $t tx = " . 500 * (int) ceil( $t / 1000 ), 500 * (int) ceil( $t / 1000 ) === $q['total'] );
 }
 $q = quote( array( 'services' => 'einvoicing', 'transactions' => '10000' ) );
-check( 'e-invoicing detail', '10,000 transactions a year (AED 500 per 1,000)' === $q['lines'][0]['detail'], $q['lines'][0]['detail'] );
+check( 'e-invoicing detail "Up to 10,000 transactions a year (AED 500 per 1,000)"', 'Up to 10,000 transactions a year (AED 500 per 1,000)' === $q['lines'][0]['detail'], $q['lines'][0]['detail'] );
+check( 'e-invoicing: pricing unchanged, ceil(n / 1000) x einvoicing_per_1000', 2500 === quote( array( 'services' => 'einvoicing', 'transactions' => '5000' ) )['total'] && 25000 === quote( array( 'services' => 'einvoicing', 'transactions' => '50000' ) )['total'] );
 $q = quote( array( 'services' => 'account_manager' ) );
 check( 'account manager 0, "Included"', 0 === $q['total'] && 'Included' === $q['lines'][0]['detail'] && 'Included' === LP_Calc_Pricing::line_amount_text( $q['lines'][0] ) );
 check( 'transactions affect only e-invoicing', quote( array( 'services' => 'accounting,vat,ct,payroll,reports,expense,invoicing,account_manager', 'transactions' => '1000' ) )['total'] === quote( array( 'services' => 'accounting,vat,ct,payroll,reports,expense,invoicing,account_manager', 'transactions' => '50000' ) )['total'] );
@@ -327,15 +338,15 @@ check( 'transactions affect only e-invoicing', quote( array( 'services' => 'acco
 $excel = LP_Calc_Pricing::normalize( array( 'business' => 'Trading / Wholesale', 'transactions' => '1000', 'vat_status' => 'registered', 'ct_status' => 'not_registered', 'employees' => 'up_to_20', 'services' => 'accounting,vat,ct,payroll' ) );
 $q     = LP_Calc_Pricing::compute( $excel['selection'] );
 check( 'Excel example: no errors', array() === $excel['errors'] );
-check( 'Excel example total AED 7,000', 7000 === $q['total'] && 'AED 7,000' === LP_Calc_Pricing::money( $q['total'] ) );
-check( 'Excel example lines in table order', array( 'accounting', 'vat', 'ct', 'payroll' ) === array_column( $q['lines'], 'key' ) && array( 2000, 2000, 2000, 1000 ) === array_column( $q['lines'], 'amount' ) );
+check( 'Excel example total AED 6,500 (Corporate Tax filing 1,500 since 1.2.0)', 6500 === $q['total'] && 'AED 6,500' === LP_Calc_Pricing::money( $q['total'] ) );
+check( 'Excel example lines in table order', array( 'accounting', 'vat', 'ct', 'payroll' ) === array_column( $q['lines'], 'key' ) && array( 2000, 2000, 1500, 1000 ) === array_column( $q['lines'], 'amount' ) );
 check( 'line keys: key, label, detail, amount(int)', array( 'key', 'label', 'detail', 'amount' ) === array_keys( $q['lines'][0] ) && is_int( $q['lines'][0]['amount'] ) );
 
 // Maximum.
 $max = LP_Calc_Pricing::normalize( array( 'business' => 'Retail', 'transactions' => '50000', 'vat_status' => 'not_registered', 'ct_status' => 'not_registered', 'employees' => 'over_20', 'reports' => '4', 'services' => implode( ',', LP_Calc_Pricing::SERVICE_KEYS ) ) );
 $qm  = LP_Calc_Pricing::compute( $max['selection'] );
-check( 'maximum: 9 lines, total AED 37,000', 9 === count( $qm['lines'] ) && 37000 === $qm['total'], (string) $qm['total'] );
-check( 'maximum line amounts', array( 2000, 2000, 2500, 2000, 2000, 500, 1000, 25000, 0 ) === array_column( $qm['lines'], 'amount' ) );
+check( 'maximum: 9 lines, total AED 36,500', 9 === count( $qm['lines'] ) && 36500 === $qm['total'], (string) $qm['total'] );
+check( 'maximum line amounts', array( 2000, 2000, 2500, 1500, 2000, 500, 1000, 25000, 0 ) === array_column( $qm['lines'], 'amount' ) );
 
 // Every combination of the inputs that affect price, against an independent formula.
 $combos  = 0;
@@ -357,7 +368,7 @@ for ( $mask = 1; $mask < 512; $mask++ ) {
 						$expect += in_array( 'accounting', $keys, true ) ? 2000 : 0;
 						$expect += in_array( 'reports', $keys, true ) ? 500 * $rep : 0;
 						$expect += in_array( 'vat', $keys, true ) ? ( 'not_registered' === $vat ? 2500 : 2000 ) : 0;
-						$expect += in_array( 'ct', $keys, true ) ? ( 'registered' === $ct ? 1500 : 2000 ) : 0;
+						$expect += in_array( 'ct', $keys, true ) ? 1500 : 0;
 						$expect += in_array( 'payroll', $keys, true ) ? ( 'over_20' === $emp ? 2000 : 1000 ) : 0;
 						$expect += in_array( 'expense', $keys, true ) ? 500 : 0;
 						$expect += in_array( 'invoicing', $keys, true ) ? 1000 : 0;
@@ -384,11 +395,13 @@ check( "all $combos: package_lines() lists the quote's services in order, withou
 
 check( 'money()', 'AED 7,000' === LP_Calc_Pricing::money( 7000 ) && 'AED 0' === LP_Calc_Pricing::money( 0 ) && 'AED 37,000' === LP_Calc_Pricing::money( 37000 ) && 'AED 500' === LP_Calc_Pricing::money( 500 ) );
 
-$expect_summary = "Quote LPQ-261127-4F2A9\nBusiness: Trading / Wholesale\nAnnual transactions: 1,000\nVAT: Already registered\nCorporate Tax: Not registered\nEmployees: Up to 20 employees\n\nServices:\n- Accounting and bookkeeping: AED 2,000\n- VAT returns filing and compliance: AED 2,000\n- Corporate Tax registration and filing: AED 2,000\n- Payroll and WPS support: AED 1,000\n\nEstimated annual total (incl. 5% VAT): AED 7,000";
+$expect_summary = "Quote LPQ-261127-4F2A9\nBusiness: Trading / Wholesale\nAnnual transactions: Up to 1,000\nVAT: Already registered\nCorporate Tax: Not registered\nEmployees: Up to 20 employees\n\nServices:\n- Accounting and bookkeeping: AED 2,000\n- VAT returns filing and compliance: AED 2,000\n- Corporate Tax filing: AED 1,500\n- Payroll and WPS support: AED 1,000\n\nEstimated annual total (incl. 5% VAT): AED 6,500";
 check( 'summary_text (Excel example)', $expect_summary === LP_Calc_Pricing::summary_text( $excel['selection'], $q, 'LPQ-261127-4F2A9' ), LP_Calc_Pricing::summary_text( $excel['selection'], $q, 'LPQ-261127-4F2A9' ) );
 $sm = LP_Calc_Pricing::summary_text( $max['selection'], $qm, 'LPQ-261127-4F2A9' );
 check( 'summary_text: reports line, Included, no employees line without payroll', false !== strpos( $sm, "Reports a year: 4\n" ) && false !== strpos( $sm, '- Dedicated account manager: Included' ) && false === strpos( LP_Calc_Pricing::summary_text( sel( array() )['selection'], quote( array() ), 'X' ), 'Employees:' ) );
 $other = sel( array( 'business' => 'Other', 'business_other' => 'Yacht charter' ) );
+check( 'summary_text: "Annual transactions: Up to 3,000"; the Corporate Tax answer, either way', false !== strpos( LP_Calc_Pricing::summary_text( sel( array( 'transactions' => '3000', 'ct_status' => 'registered' ) )['selection'], quote( array() ), 'X' ), "Annual transactions: Up to 3,000\nVAT: Already registered\nCorporate Tax: Already registered\n" ) && false !== strpos( LP_Calc_Pricing::summary_text( sel( array( 'ct_status' => 'not_registered' ) )['selection'], quote( array() ), 'X' ), "\nCorporate Tax: Not registered\n" ) );
+check( 'profile_rows(): "Annual transactions" "Up to 50,000"', array( 'Annual transactions', 'Up to 50,000' ) === LP_Calc_Pricing::profile_rows( sel( array( 'transactions' => '50000' ) )['selection'] )[0] );
 check( 'summary_text: Other with text', false !== strpos( LP_Calc_Pricing::summary_text( $other['selection'], quote( array() ), 'X' ), "Business: Other (Yacht charter)\n" ) );
 
 // Prices come from the (filtered) config.
@@ -400,6 +413,61 @@ add_filter( 'lp_calc_config', $raise = function ( $cfg ) {
 check( 'lp_calc_config filter changes compute(); broken values fall back', 2100 + 2000 === quote( array( 'services' => 'accounting,vat' ) )['total'] );
 remove_filter( 'lp_calc_config', $raise );
 check( 'filter removed: back to 2,000', 2000 === quote( array( 'services' => 'accounting' ) )['total'] );
+
+// A filter written for 1.1.0 sets the old Corporate Tax keys (documented in readme.txt).
+$ct_filter = function ( array $set ) {
+	return function ( $cfg ) use ( $set ) {
+		foreach ( $set as $k => $v ) {
+			$cfg['prices'][ $k ] = $v;
+		}
+		return $cfg;
+	};
+};
+$ct_with = function ( array $set, $status ) use ( $ct_filter ) {
+	add_filter( 'lp_calc_config', $f = $ct_filter( $set ) );
+	$out = array( quote( array( 'services' => 'ct', 'ct_status' => $status ) )['total'], LP_Calc_Pricing::prices() );
+	remove_filter( 'lp_calc_config', $f );
+	return $out;
+};
+list( $t_reg, $p_reg ) = $ct_with( array( 'ct_registered' => 1800, 'ct_not_registered' => 2400 ), 'registered' );
+list( $t_not )         = $ct_with( array( 'ct_registered' => 1800, 'ct_not_registered' => 2400 ), 'not_registered' );
+check( '1.1.0 filter: ct_registered is the filing price for both answers; ct_not_registered is not used', 1800 === $t_reg && 1800 === $t_not && 1800 === $p_reg['ct'] && ! isset( $p_reg['ct_registered'] ) && ! isset( $p_reg['ct_not_registered'] ), json_encode( array( $t_reg, $t_not, $p_reg ) ) );
+check( '1.1.0 filter: ct_not_registered alone changes nothing', 1500 === $ct_with( array( 'ct_not_registered' => 2400 ), 'not_registered' )[0] );
+check( 'a filter that sets ct wins over ct_registered', 1700 === $ct_with( array( 'ct' => 1700, 'ct_registered' => 1800 ), 'registered' )[0] );
+check( 'ct_registered that is not a number is ignored', 1500 === $ct_with( array( 'ct_registered' => 'abc' ), 'registered' )[0] );
+// A 1.1.0 filter that adjusts the old keys relative to their values: the filter gets both, set to
+// the filing price, so it reads no missing key (no warning) and its change becomes the filing price.
+$seen   = null;
+$errs0  = count( $GLOBALS['lp_php_errors'] );
+add_filter( 'lp_calc_config', $ct_rel = function ( $cfg ) use ( &$seen ) {
+	$seen                                = array( $cfg['prices']['ct'], $cfg['prices']['ct_registered'], $cfg['prices']['ct_not_registered'] );
+	$cfg['prices']['ct_registered']     += 200;
+	$cfg['prices']['ct_not_registered'] += 200;
+	return $cfg;
+} );
+$t_rel     = array( quote( array( 'services' => 'ct', 'ct_status' => 'registered' ) )['total'], quote( array( 'services' => 'ct', 'ct_status' => 'not_registered' ) )['total'] );
+$p_rel     = LP_Calc_Pricing::prices();
+$c_rel     = LP_Calc_Pricing::config();
+$errs_rel  = array_slice( $GLOBALS['lp_php_errors'], $errs0 );
+remove_filter( 'lp_calc_config', $ct_rel );
+check( '1.1.0 filter: the filter gets ct_registered and ct_not_registered, both at the filing price (1,500)', array( 1500, 1500, 1500 ) === $seen, json_encode( $seen ) );
+check( '1.1.0 filter that adjusts the old keys (+= 200): 1,700 for both answers, no PHP warning', array( 1700, 1700 ) === $t_rel && 1700 === $p_rel['ct'] && array() === $errs_rel, json_encode( array( $t_rel, $errs_rel ) ) );
+check( '1.1.0 filter that adjusts the old keys: the filtered prices have no old key', ! isset( $p_rel['ct_registered'] ) && ! isset( $p_rel['ct_not_registered'] ) && array_keys( LP_Calc_Pricing::default_prices() ) === array_keys( $c_rel['prices'] ) );
+add_filter( 'lp_calc_config', $ct_broken = function () {
+	return 'not an array';
+} );
+$c_broken = LP_Calc_Pricing::config();
+remove_filter( 'lp_calc_config', $ct_broken );
+check( 'a filter that returns no array: the unfiltered config, without the old keys', LP_Calc_Pricing::default_prices() === $c_broken['prices'] );
+check( 'no filter: back to 1,500', 1500 === quote( array( 'services' => 'ct' ) )['total'] );
+add_filter( 'lp_calc_config', $ct_desc = function ( $cfg ) {
+	$cfg['prices']['ct_registered']    = 1800;
+	$cfg['services'][3]['description'] = 'Your Corporate Tax return, filed for 1,800 a year.';
+	return $cfg;
+} );
+$b_ct = LP_Calc_Pricing::browser_config();
+remove_filter( 'lp_calc_config', $ct_desc );
+check( '1.1.0 filter: the mapped filing price counts as a price in browser_config() (the description is left out)', ! isset( $b_ct['services'][3]['description'] ) && 'Corporate Tax filing' === $b_ct['services'][3]['label'] );
 
 /* ====================================================================== normalize() */
 section( 'normalize() rejections and defaults' );
@@ -627,19 +695,22 @@ $r      = lp_test_submit( array( 'quote_total' => 'AED 1', 'quote_ref' => 'FAKE'
 $fields = $r['record']->get( 'fields' );
 $ref    = $fields['quote_ref']['value'];
 check( 'quote_ref format LPQ-YYMMDD-XXXXX (UTC date)', 1 === preg_match( '/^LPQ-' . gmdate( 'ymd' ) . '-[0-9A-F]{5}$/', $ref ), $ref );
-check( 'quote_total overwritten', 'AED 7,000' === $fields['quote_total']['value'] );
+check( 'quote_total overwritten', 'AED 6,500' === $fields['quote_total']['value'] );
 check( 'quote_summary overwritten with summary_text', LP_Calc_Pricing::summary_text( $excel['selection'], $q, $ref ) === $fields['quote_summary']['value'] );
 check( 'field_lead_form forced', 'Ledgerplus Package Calculator' === $fields['field_lead_form']['value'] );
 check( 'lead_source forced', 'Website' === $fields['lead_source']['value'] );
-check( 'lpc_services rewritten as labels', 'Accounting and bookkeeping, VAT returns filing and compliance, Corporate Tax registration and filing, Payroll and WPS support' === $fields['lpc_services']['value'] );
+check( 'lpc_services rewritten as labels', 'Accounting and bookkeeping, VAT returns filing and compliance, Corporate Tax filing, Payroll and WPS support' === $fields['lpc_services']['value'] );
 check( 'raw_value updated too', $ref === $fields['quote_ref']['raw_value'] );
 $lead = $GLOBALS['lp_test']['zoho'][0];
-check( 'Zoho lead: Description holds company and the server summary', 0 === strpos( $lead['Description'], "Client Company Name: Test Trading LLC\n\nPackage calculator estimate:\nQuote $ref\n" ) && false !== strpos( $lead['Description'], 'AED 7,000' ) && false === strpos( $lead['Description'], 'tampered' ) );
+check( 'Zoho lead: Description holds company and the server summary', 0 === strpos( $lead['Description'], "Client Company Name: Test Trading LLC\n\nPackage calculator estimate:\nQuote $ref\n" ) && false !== strpos( $lead['Description'], 'AED 6,500' ) && false === strpos( $lead['Description'], 'tampered' ) );
 check( 'Zoho lead: Lead_Form, Lead_Source, Name, Email, Mobile', 'Ledgerplus Package Calculator' === $lead['Lead_Form'] && 'Website' === $lead['Lead_Source'] && 'Test Customer' === $lead['Name'] && 'test.customer@example.com' === $lead['Email'] && '+971500000000' === $lead['Mobile'] );
 $team = $GLOBALS['lp_test']['team_email'][0];
 check( 'team email subject has company and ref', "Package calculator lead: Test Trading LLC ($ref)" === $team['subject'] );
-check( 'team email content has the total and multi-line summary', false !== strpos( $team['content'], 'AED 7,000' ) && false !== strpos( $team['content'], "\n- Payroll and WPS support: AED 1,000\n" ) );
-check( 'saved submission has the server values', 'AED 7,000' === $GLOBALS['lp_test']['saved'][0]['quote_total'] );
+check( 'team email content has the total and multi-line summary', false !== strpos( $team['content'], 'AED 6,500' ) && false !== strpos( $team['content'], "\n- Payroll and WPS support: AED 1,000\n" ) );
+foreach ( array( 'Zoho Description' => $lead['Description'], 'team email' => $team['content'] ) as $where => $text ) {
+	check( "$where: the 1.2.0 wording (\"Annual transactions: Up to 1,000\", \"Corporate Tax filing: AED 1,500\", the Corporate Tax answer)", false !== strpos( $text, "Annual transactions: Up to 1,000\n" ) && false !== strpos( $text, "\nCorporate Tax: Not registered\n" ) && false !== strpos( $text, "\n- Corporate Tax filing: AED 1,500\n" ) && false === strpos( $text, 'registration and filing' ) );
+}
+check( 'saved submission has the server values', 'AED 6,500' === $GLOBALS['lp_test']['saved'][0]['quote_total'] );
 
 lp_test_reset();
 $r      = lp_test_submit( array( 'lpc_services' => 'accounting,vat', 'lpc_employees' => 'over_20', 'lpc_reports' => '2', 'lpc_business' => 'retail', 'lpc_business_other' => 'tampered' ) );
@@ -663,7 +734,7 @@ $form_without['settings']['form_fields'] = array_values( array_filter( $form_wit
 } ) );
 $handler = new ElementorPro\Modules\Forms\Classes\Ajax_Handler();
 $r       = $handler->ajax_send_form( $form_without, lp_test_post(), lp_test_actions() );
-check( 'a missing hidden field is skipped (update_field needs the field)', true === $r['success'] && ! isset( $r['record']->get( 'fields' )['quote_summary'] ) && 'AED 7,000' === $r['record']->get( 'fields' )['quote_total']['value'] );
+check( 'a missing hidden field is skipped (update_field needs the field)', true === $r['success'] && ! isset( $r['record']->get( 'fields' )['quote_summary'] ) && 'AED 6,500' === $r['record']->get( 'fields' )['quote_total']['value'] );
 
 /* ====================================================================== Every server path */
 section( 'Quote fields on every server path (the page sends them empty)' );
@@ -674,14 +745,14 @@ $figures_ok = function ( $r, $label, $expect_actions = true ) {
 	$sum  = $f['quote_summary']['value'];
 	$q    = $r['data']['data']['lp_quote'] ?? array();
 	$mail = $GLOBALS['lp_test']['mails'][0] ?? array( 'subject' => '', 'attachments' => array() );
-	check( "$label: record has the server ref, total and summary", 1 === preg_match( '/^LPQ-\d{6}-[0-9A-F]{5}$/', $ref ) && 'AED 7,000' === $f['quote_total']['value'] && 0 === strpos( $sum, "Quote $ref\n" ) && false !== strpos( $sum, 'Estimated annual total (incl. 5% VAT): AED 7,000' ), json_encode( array( $ref, $f['quote_total']['value'] ) ) );
-	check( "$label: lp_quote has the ref, lines and total", $ref === ( $q['ref'] ?? '' ) && 'AED 7,000' === ( $q['total'] ?? '' ) && 4 === count( $q['lines'] ?? array() ) && 'AED 2,000' === $q['lines'][0]['amount'] );
-	check( "$label: client email and PDF carry the ref and the figures", "Your Ledger Plus package estimate ($ref)" === $mail['subject'] && false !== strpos( $mail['message'] ?? '', 'AED 7,000' ) && isset( $mail['attachments'][0] ) && "Ledger-Plus-Quotation-$ref.pdf" === $mail['attachments'][0]['name'] );
+	check( "$label: record has the server ref, total and summary", 1 === preg_match( '/^LPQ-\d{6}-[0-9A-F]{5}$/', $ref ) && 'AED 6,500' === $f['quote_total']['value'] && 0 === strpos( $sum, "Quote $ref\n" ) && false !== strpos( $sum, 'Estimated annual total (incl. 5% VAT): AED 6,500' ), json_encode( array( $ref, $f['quote_total']['value'] ) ) );
+	check( "$label: lp_quote has the ref, the lines without amounts and the total", $ref === ( $q['ref'] ?? '' ) && 'AED 6,500' === ( $q['total'] ?? '' ) && 4 === count( $q['lines'] ?? array() ) && array( 'key', 'label', 'detail' ) === array_keys( $q['lines'][0] ) && array() === lp_test_amounts( wp_json_encode( $q['lines'] ) ) );
+	check( "$label: client email and PDF carry the ref and the figures", "Your Ledger Plus package estimate ($ref)" === $mail['subject'] && false !== strpos( $mail['message'] ?? '', 'AED 6,500' ) && isset( $mail['attachments'][0] ) && "Ledger-Plus-Quotation-$ref.pdf" === $mail['attachments'][0]['name'] );
 	if ( $expect_actions ) {
 		$lead = $GLOBALS['lp_test']['zoho'][0] ?? array( 'Description' => '' );
 		$team = $GLOBALS['lp_test']['team_email'][0] ?? array( 'subject' => '', 'content' => '' );
 		$save = $GLOBALS['lp_test']['saved'][0] ?? array();
-		check( "$label: Zoho Description, team email and saved entry have the figures", false !== strpos( $lead['Description'], "Package calculator estimate:\nQuote $ref\n" ) && false !== strpos( $lead['Description'], '- Accounting and bookkeeping: AED 2,000' ) && "Package calculator lead: Test Trading LLC ($ref)" === $team['subject'] && false !== strpos( $team['content'], 'AED 7,000' ) && $ref === ( $save['quote_ref'] ?? '' ) && 'AED 7,000' === ( $save['quote_total'] ?? '' ) );
+		check( "$label: Zoho Description, team email and saved entry have the figures", false !== strpos( $lead['Description'], "Package calculator estimate:\nQuote $ref\n" ) && false !== strpos( $lead['Description'], '- Accounting and bookkeeping: AED 2,000' ) && "Package calculator lead: Test Trading LLC ($ref)" === $team['subject'] && false !== strpos( $team['content'], 'AED 6,500' ) && $ref === ( $save['quote_ref'] ?? '' ) && 'AED 6,500' === ( $save['quote_total'] ?? '' ) );
 	}
 	return $ref;
 };
@@ -697,7 +768,7 @@ $r = lp_test_submit( $empty );
 remove_action( 'elementor_pro/forms/process', $spy, 11 );
 check( 'normal path: the browser posted the figure fields empty', '' === lp_test_post( $empty )['quote_total'] && '' === lp_test_post( $empty )['quote_summary'] && '' === lp_test_post( $empty )['quote_ref'] );
 $ref = $figures_ok( $r, 'normal path' );
-check( 'normal path: written already at elementor_pro/forms/process, the same ref kept by actions_before', $ref === $at_process[0] && 'AED 7,000' === $at_process[1], json_encode( $at_process ) );
+check( 'normal path: written already at elementor_pro/forms/process, the same ref kept by actions_before', $ref === $at_process[0] && 'AED 6,500' === $at_process[1], json_encode( $at_process ) );
 check( 'normal path: nothing logged', '' === trim( file_get_contents( LP_TEST_LOG ) ), file_get_contents( LP_TEST_LOG ) );
 
 // b) actions_before does not run (filter removed): process() has written the fields before the actions.
@@ -744,7 +815,7 @@ foreach ( array( '&amp;lt;b&amp;gt;', 'info&amp;#64;example' ) as $other ) {
 	$r = lp_test_submit( array( 'lpc_business' => 'Other', 'lpc_business_other' => $other ) );
 	$f = $r['record']->get( 'fields' );
 	$q = $r['data']['data']['lp_quote'] ?? array();
-	check( "double-encoded Other activity \"$other\": lp_quote with the figures and the record's ref", true === $r['success'] && 'AED 7,000' === ( $q['total'] ?? '' ) && 4 === count( $q['lines'] ?? array() ) && $f['quote_ref']['value'] === ( $q['ref'] ?? '' ), json_encode( $q ) );
+	check( "double-encoded Other activity \"$other\": lp_quote with the figures and the record's ref", true === $r['success'] && 'AED 6,500' === ( $q['total'] ?? '' ) && 4 === count( $q['lines'] ?? array() ) && $f['quote_ref']['value'] === ( $q['ref'] ?? '' ), json_encode( $q ) );
 	check( "double-encoded Other activity \"$other\": client email and PDF sent, nothing logged", 1 === count( $GLOBALS['lp_test']['mails'] ) && isset( $GLOBALS['lp_test']['mails'][0]['attachments'][0] ) && '' === trim( file_get_contents( LP_TEST_LOG ) ), file_get_contents( LP_TEST_LOG ) );
 }
 
@@ -756,8 +827,15 @@ $ref   = $r['record']->get( 'fields' )['quote_ref']['value'];
 $data  = $r['data']['data']['lp_quote'] ?? null;
 check( 'lp_quote response data present', is_array( $data ) );
 check( 'lp_quote: ref matches the record', $ref === $data['ref'] );
-check( 'lp_quote: lines label/detail/amount as text', 4 === count( $data['lines'] ) && 'Accounting and bookkeeping' === $data['lines'][0]['label'] && 'Annual service' === $data['lines'][0]['detail'] && 'AED 2,000' === $data['lines'][0]['amount'] );
-check( 'lp_quote: total, email, email_sent', 'AED 7,000' === $data['total'] && 'test.customer@example.com' === $data['email'] && true === $data['email_sent'] );
+check( 'lp_quote: lines with key, label and the "Your package" detail, no amount', array(
+	array( 'key' => 'accounting', 'label' => 'Accounting and bookkeeping', 'detail' => 'Annual service' ),
+	array( 'key' => 'vat', 'label' => 'VAT returns filing and compliance', 'detail' => 'Already VAT registered' ),
+	array( 'key' => 'ct', 'label' => 'Corporate Tax filing', 'detail' => 'Annual Corporate Tax return' ),
+	array( 'key' => 'payroll', 'label' => 'Payroll and WPS support', 'detail' => 'Up to 20 employees' ),
+) === $data['lines'], wp_json_encode( $data['lines'] ) );
+$rjson = wp_json_encode( $r['data'] );
+check( 'response: the total is the only amount (one "AED", in lp_quote.total)', 1 === substr_count( $rjson, 'AED' ) && false !== strpos( $rjson, '"total":"AED 6,500"' ) && array() === lp_test_amounts( str_replace( '"total":"AED 6,500"', '"total":""', $rjson ) ), $rjson );
+check( 'lp_quote: total, email, email_sent', 'AED 6,500' === $data['total'] && 'test.customer@example.com' === $data['email'] && true === $data['email_sent'] );
 check( 'response is JSON-encodable', false !== json_encode( $r['data'] ) );
 $mails = $GLOBALS['lp_test']['mails'];
 check( 'one wp_mail call (the client email)', 1 === count( $mails ) );
@@ -768,12 +846,21 @@ check( 'headers: HTML and Reply-To, no From', array( 'Content-Type: text/html; c
 check( 'one attachment named Ledger-Plus-Quotation-<ref>.pdf', 1 === count( $m['attachments'] ) && "Ledger-Plus-Quotation-$ref.pdf" === $m['attachments'][0]['name'] && $m['attachments'][0]['exists'] );
 $pdf = $m['attachments'][0]['bytes'];
 check( 'attachment is a PDF 1.4 file', 0 === strpos( $pdf, '%PDF-1.4' ) && "%%EOF\n" === substr( $pdf, -6 ) );
+if ( '' !== trim( (string) shell_exec( 'command -v pdftotext' ) ) ) {
+	file_put_contents( LP_TEST_TMP . '/flow.pdf', $pdf );
+	$ptxt = preg_replace( '/\s+/u', ' ', (string) shell_exec( 'pdftotext -enc UTF-8 ' . escapeshellarg( LP_TEST_TMP . '/flow.pdf' ) . ' - 2>&1' ) );
+	$need = array( 'Annual transactions Up to 1,000', 'Corporate Tax Not registered', 'Accounting and bookkeeping', '2,000', 'Corporate Tax filing', 'Annual Corporate Tax return', '1,500', 'Payroll and WPS support', '1,000', 'AED 6,500' );
+	check( 'PDF (pdftotext): the full breakdown with amounts and the 1.2.0 wording', count( $need ) === count( array_filter( $need, function ( $x ) use ( $ptxt ) { return false !== strpos( $ptxt, $x ); } ) ) && false === strpos( $ptxt, 'registration and filing' ) && false === strpos( $ptxt, 'Includes Corporate Tax registration' ), $ptxt );
+	@unlink( LP_TEST_TMP . '/flow.pdf' );
+}
 check( 'temporary PDF and folder deleted', ! file_exists( $m['attachments'][0]['path'] ) && ! is_dir( dirname( $m['attachments'][0]['path'] ) ) );
 check( 'no lp-calc-* folders left in the temp dir', array() === glob( LP_TEST_TMP . '/lp-calc-*' ) );
-check( 'plain-text part set for this message', false !== strpos( $m['alt_body'], 'Estimated annual total (incl. 5% VAT): AED 7,000' ) );
+check( 'plain-text part set for this message', false !== strpos( $m['alt_body'], 'Estimated annual total (incl. 5% VAT): AED 6,500' ) );
 check( 'phpmailer_init hook removed afterwards', 0 === lp_test_hook_count( 'phpmailer_init' ) );
 $body = $m['message'];
-check( 'body: greeting, intro with ref, total', false !== strpos( $body, 'Hi Test,' ) && false !== strpos( $body, "Your estimate <span style=\"white-space:nowrap;\">$ref</span> is below, and the full quotation is attached as a PDF." ) && false !== strpos( $body, 'AED 7,000' ) );
+$plain = $m['alt_body'];
+check( 'client email: the full breakdown with amounts and the 1.2.0 wording (HTML and plain text)', false !== strpos( $body, 'Corporate Tax filing' ) && false !== strpos( $body, 'Annual Corporate Tax return' ) && false !== strpos( $body, 'AED 1,500' ) && false !== strpos( $body, 'AED 2,000' ) && false !== strpos( $plain, '- Corporate Tax filing: AED 1,500 (Annual Corporate Tax return)' ) && false !== strpos( $plain, '- Accounting and bookkeeping: AED 2,000 (Annual service)' ) && false === strpos( $body . $plain, 'registration and filing' ), $plain );
+check( 'body: greeting, intro with ref, total', false !== strpos( $body, 'Hi Test,' ) && false !== strpos( $body, "Your estimate <span style=\"white-space:nowrap;\">$ref</span> is below, and the full quotation is attached as a PDF." ) && false !== strpos( $body, 'AED 6,500' ) );
 check( 'body: what happens next, buttons', false !== strpos( $body, 'A Ledger Plus advisor will review your selections' ) && false !== strpos( $body, 'href="mailto:info@ledgerplus.ae?subject=Quotation%20' . $ref . '"' ) && false !== strpos( $body, 'href="https://wa.me/971503420832"' ) );
 check( 'body: logo fallback URL, 180 wide, alt', false !== strpos( $body, 'src="https://ledgerplus.ae/wp-content/uploads/2026/09/Logo-Assests-01-edited.png" width="180" alt="Ledger Plus"' ) );
 check( 'body: max-width 600, table based', false !== strpos( $body, 'max-width:600px' ) && substr_count( $body, 'role="presentation"' ) > 5 );
@@ -814,7 +901,8 @@ lp_test_reset();
 $handler = new ElementorPro\Modules\Forms\Classes\Ajax_Handler();
 $r       = $handler->ajax_send_form( lp_test_form(), lp_test_post(), $zoho_throws );
 $q       = $r['data']['data']['lp_quote'] ?? array();
-check( 'action failed, client emailed: lp_quote keeps the figures (the page shows the result)', false === $r['success'] && true === ( $q['email_sent'] ?? null ) && 'AED 7,000' === ( $q['total'] ?? '' ) && 4 === count( $q['lines'] ?? array() ) );
+check( 'action failed, client emailed: lp_quote keeps the total and the lines (the page shows the result)', false === $r['success'] && true === ( $q['email_sent'] ?? null ) && 'AED 6,500' === ( $q['total'] ?? '' ) && 4 === count( $q['lines'] ?? array() ) );
+check( 'action failed, client emailed: still no per-service amount in the response', array() === lp_test_amounts( str_replace( '"total":"AED 6,500"', '"total":""', wp_json_encode( $r['data'] ) ) ) && ! isset( $q['lines'][0]['amount'] ) );
 foreach ( array( 'site-wide cap reached' => 'cap', 'wp_mail fails' => 'mail' ) as $why => $how ) {
 	lp_test_reset();
 	if ( 'cap' === $how ) {
@@ -834,8 +922,35 @@ foreach ( array( 'site-wide cap reached' => 'cap', 'wp_mail fails' => 'mail' ) a
 	$q = $r['data']['data']['lp_quote'] ?? null;
 	check( "action failed, $why: the error response carries no figures", false === $r['success'] && is_array( $q ) && false === $q['email_sent'] && array() === $q['lines'] && '' === $q['total'] && 1 === preg_match( '/^LPQ-\d{6}-[0-9A-F]{5}$/', $q['ref'] ) && array() === lp_test_amounts( wp_json_encode( $r['data'] ) ), wp_json_encode( $r['data'] ) );
 	check( "action failed, $why: same keys as always (ref, lines, total, email, email_sent)", array( 'ref', 'lines', 'total', 'email', 'email_sent' ) === array_keys( $q ) );
-	check( "action failed, $why: the team email and the saved entry still have the figures", 'AED 7,000' === ( $GLOBALS['lp_test']['saved'][0]['quote_total'] ?? '' ) && false !== strpos( $GLOBALS['lp_test']['team_email'][0]['content'] ?? '', 'AED 7,000' ) );
+	check( "action failed, $why: the team email and the saved entry still have the figures", 'AED 6,500' === ( $GLOBALS['lp_test']['saved'][0]['quote_total'] ?? '' ) && false !== strpos( $GLOBALS['lp_test']['team_email'][0]['content'] ?? '', 'AED 6,500' ) );
 }
+$rd_bad = array();
+for ( $mask = 1; $mask < 512; $mask++ ) {
+	$keys = array();
+	foreach ( LP_Calc_Pricing::SERVICE_KEYS as $i => $k ) {
+		if ( $mask & ( 1 << $i ) ) {
+			$keys[] = $k;
+		}
+	}
+	foreach ( array( array( 'registered', 'registered', 'up_to_20', 1, 1000 ), array( 'not_registered', 'not_registered', 'over_20', 4, 50000 ) ) as $v ) {
+		$n  = LP_Calc_Pricing::normalize( array( 'business' => 'Retail', 'transactions' => (string) $v[4], 'vat_status' => $v[0], 'ct_status' => $v[1], 'employees' => $v[2], 'reports' => (string) $v[3], 'services' => implode( ',', $keys ) ) );
+		$qq = LP_Calc_Pricing::compute( $n['selection'] );
+		$rd = LP_Calc_Elementor::response_data( array( 'ref' => 'LPQ-261211-AAAAA', 'quote' => $qq, 'selection' => $n['selection'], 'contact' => array( 'email' => 'test.customer@example.com' ) ), true );
+		$lj = wp_json_encode( $rd['lines'] );
+		$pk = LP_Calc_Pricing::package_lines( $n['selection'] );
+		$ok = array( 'ref', 'lines', 'total', 'email', 'email_sent' ) === array_keys( $rd ) && LP_Calc_Pricing::money( $qq['total'] ) === $rd['total']
+			&& array_column( $qq['lines'], 'key' ) === array_column( $rd['lines'], 'key' ) && array_column( $qq['lines'], 'label' ) === array_column( $rd['lines'], 'label' )
+			&& array_column( $pk, 'detail' ) === array_column( $rd['lines'], 'detail' ) && array() === lp_test_amounts( $lj ) && false === stripos( $lj, 'AED' )
+			&& count( $rd['lines'] ) === count( array_filter( $rd['lines'], function ( $l ) { return array( 'key', 'label', 'detail' ) === array_keys( $l ); } ) );
+		if ( ! $ok ) {
+			$rd_bad[] = $lj;
+		}
+	}
+}
+check( 'response_data(): for 1,022 selections, lines = the quote\'s services with the package_lines() detail; no amount, no "AED" (only in total)', array() === $rd_bad, implode( ' | ', array_slice( $rd_bad, 0, 2 ) ) );
+$rd = LP_Calc_Elementor::response_data( array( 'ref' => 'LPQ-261211-AAAAA', 'quote' => $qm, 'selection' => $max['selection'], 'contact' => array( 'email' => 'test.customer@example.com' ) ), false );
+check( 'response_data(): maximum, email not sent: nine lines, "Up to 50,000 transactions a year", the total only', 9 === count( $rd['lines'] ) && 'Up to 50,000 transactions a year' === $rd['lines'][7]['detail'] && 'One point of contact' === $rd['lines'][8]['detail'] && 'AED 36,500' === $rd['total'] && false === $rd['email_sent'] && 1 === substr_count( wp_json_encode( $rd ), 'AED' ) );
+check( 'response_data(): without the selection, the details are empty (never the priced quote details)', array( '', '', '', '' ) === array_column( LP_Calc_Elementor::response_data( array( 'ref' => 'LPQ-261211-AAAAA', 'quote' => LP_Calc_Pricing::compute( $excel['selection'] ), 'contact' => array( 'email' => 'test.customer@example.com' ) ), true )['lines'], 'detail' ) );
 check( 'response_data() without figures', array( 'ref' => 'LPQ-261128-AAAAA', 'lines' => array(), 'total' => '', 'email' => 'test.customer@example.com', 'email_sent' => false ) === LP_Calc_Elementor::response_data( array( 'ref' => 'LPQ-261128-AAAAA', 'quote' => LP_Calc_Pricing::compute( $excel['selection'] ), 'contact' => array( 'email' => 'test.customer@example.com' ) ), false, false ) );
 
 // A folder an earlier request left behind (hard kill) is swept after an hour; a fresh one is kept.
@@ -1020,7 +1135,7 @@ check( 'the page gets browser_config(), not config()', isset( $cj[1] ) && LP_Cal
 check( 'shortcode output (markup + config JSON): no amount', array() === lp_test_amounts( $html ), json_encode( lp_test_amounts( $html ) ) );
 check( 'shortcode output: no aria-live, no total, no estimate box, no phone bar, no price hint', false === strpos( $html, 'aria-live' ) && false === strpos( $html, 'data-lp-calc-total' ) && false === strpos( $html, 'lp-calc__estimate' ) && false === strpos( $html, 'lp-calc__bar' ) && false === strpos( $html, 'lp-calc__service-price' ) );
 check( 'shortcode output: step 2 hint and step 4 intro without amounts', false !== strpos( $html, 'We use this to price your UAE e-invoicing.' ) && false !== strpos( $html, '>Select one or more services.</p>' ) && false === strpos( $html, 'Your estimate updates' ) );
-check( 'shortcode output: step 5 "Your package" with the default selection, intro and PDF note', false !== strpos( $html, '<span class="lp-calc__line-label">UAE e-invoicing</span><span class="lp-calc__line-detail">1,000 transactions a year</span>' ) && false !== strpos( $html, 'Leave your details to see your price.' ) && false !== strpos( $html, 'We&#039;ll also email your quotation to you as a PDF.' ) );
+check( 'shortcode output: step 5 "Your package" with the default selection, intro and PDF note', false !== strpos( $html, '<span class="lp-calc__line-label">UAE e-invoicing</span><span class="lp-calc__line-detail">Up to 1,000 transactions a year</span>' ) && false !== strpos( $html, 'Leave your details to see your price.' ) && false !== strpos( $html, 'We&#039;ll also email your quotation to you as a PDF.' ) );
 preg_match_all( '/\b(?:aria-controls|aria-describedby|aria-labelledby|for)="([^"]+)"/', $html, $refs );
 preg_match_all( '/\bid="([^"]+)"/', $html, $ids );
 $dangling = array();
@@ -1037,6 +1152,28 @@ $GLOBALS['lp_test']['scripts'] = array();
 $fhtml                         = LP_Calc_Shortcode::render();
 remove_filter( 'lp_calc_config', $pricey );
 check( 'shortcode output with prices added by a filter: no amount, no filtered price', array() === lp_test_amounts( $fhtml ) && false === strpos( $fhtml, '2150' ) && false === strpos( $fhtml, '2,150' ), json_encode( lp_test_amounts( $fhtml ) ) );
+// A filter that puts a price in every service description: browser_config() leaves each one out and
+// the template prints its own text. That text must be the plugin's description from config(), so
+// the two copies cannot drift (the Corporate Tax card above all: filing only since 1.2.0).
+add_filter( 'lp_calc_config', $priced_desc = function ( $cfg ) {
+	foreach ( array_keys( $cfg['services'] ) as $i ) {
+		$cfg['services'][ $i ]['description'] = 'Filed for you, AED 9,999 a year.';
+	}
+	return $cfg;
+} );
+$GLOBALS['lp_test']['scripts'] = array();
+$dhtml                         = LP_Calc_Shortcode::render();
+$dcfg                          = LP_Calc_Pricing::browser_config();
+remove_filter( 'lp_calc_config', $priced_desc );
+$desc_want = array_column( LP_Calc_Pricing::config()['services'], 'description', 'key' );
+$desc_got  = array();
+preg_match_all( '#<span class="lp-calc__service-desc" id="[^"]*-svc-([a-z_]+)-desc">([^<]*)</span>#', $dhtml, $dm, PREG_SET_ORDER );
+foreach ( $dm as $m ) {
+	$desc_got[ $m[1] ] = html_entity_decode( $m[2], ENT_QUOTES, 'UTF-8' );
+}
+check( 'a priced description in every service: browser_config() leaves them all out', array() === array_filter( $dcfg['services'], function ( $s ) { return isset( $s['description'] ); } ) );
+check( 'a priced description in every service: each card shows the plugin\'s own description (template fallback = config())', $desc_want === $desc_got && false === strpos( $dhtml, '9,999' ), json_encode( array( 'differ' => array_diff_assoc( $desc_got, $desc_want ), 'missing' => array_diff_key( $desc_want, $desc_got ) ) ) );
+check( 'a priced description in every service: the Corporate Tax card reads "Your annual Corporate Tax return, filed for you.", no registration wording', isset( $desc_got['ct'] ) && 'Your annual Corporate Tax return, filed for you.' === $desc_got['ct'] && 1 === substr_count( $dhtml, 'Registration included' ) && false !== strpos( $desc_got['vat'], 'Registration included' ), isset( $desc_got['ct'] ) ? $desc_got['ct'] : '' );
 $script = LP_Calc_Shortcode::config_script( LP_Calc_Pricing::browser_config() );
 check( 'config script: application/json, id, valid JSON, no "</"', 1 === preg_match( '#^<script type="application/json" id="lp-calc-config">(.*)</script>$#s', $script, $js ) && is_array( json_decode( $js[1], true ) ) && false === strpos( $js[1], '</' ) );
 $GLOBALS['lp_test']['scripts'] = array();

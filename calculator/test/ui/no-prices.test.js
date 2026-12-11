@@ -47,7 +47,7 @@ console.log('1. amount scanner');
 const must = ['AED 7,000', 'Total: 2,000', 'from 1500 a year', 'AED 500 per 1,000 transactions', 'Dedicated account manager Included', 'at no extra charge', '500', 'aed', 'now AED2,150', 'from 2,150 dirhams', 'Dhs 1,000 a year',
 	// value="N" is allowed on the step 2 options and the lpc_transactions field only.
 	'<div data-price-value="2000">', '<span data-lp-calc-value="1000"></span>', '<input type="hidden" name="lp_total_value" value="2000">', '<input type="hidden" name="form_fields[quote_total]" value="2000">', '<option value="2000">2,000 transactions a year</option>'];
-const mustNot = ['1,000 transactions a year', '50,000 transactions a year', '<option value="10000">', '<select class="lp-calc__input" id="x" data-lp-calc-input="transactions"><option value="2000" selected>2,000 transactions a year</option></select>', '<input type="hidden" name="form_fields[lpc_transactions]" id="form-field-lpc_transactions" value="1000">', '{"value":1000,"label":"1,000 transactions a year"}', '"transactions":1000', '+971 50 342 0832', 'tel:+971503420832', 'Registration included if you are not registered.', 'Includes VAT registration', '4 reports a year', 'Up to 20 employees', 'font-weight:500;', 'width:20%', '5,000 transactions a year', 'lp-calc-1-svc-accounting', 'Daedalus Trading'];
+const mustNot = ['1,000 transactions a year', '50,000 transactions a year', 'Up to 1,000 transactions a year', 'Up to 50,000 transactions a year', '<select class="lp-calc__input" data-lp-calc-input="transactions"><option value="1000" selected>Up to 1,000 transactions a year</option></select>', 'Annual Corporate Tax return', 'Your annual Corporate Tax return, filed for you.', '<option value="10000">', '<select class="lp-calc__input" id="x" data-lp-calc-input="transactions"><option value="2000" selected>2,000 transactions a year</option></select>', '<input type="hidden" name="form_fields[lpc_transactions]" id="form-field-lpc_transactions" value="1000">', '{"value":1000,"label":"1,000 transactions a year"}', '"transactions":1000', '+971 50 342 0832', 'tel:+971503420832', 'Registration included if you are not registered.', 'Includes VAT registration', '4 reports a year', 'Up to 20 employees', 'font-weight:500;', 'width:20%', '5,000 transactions a year', 'lp-calc-1-svc-accounting', 'Daedalus Trading'];
 must.forEach(function (t) {
 	check(A.findAmounts(t).length > 0, 'scanner finds an amount in "' + t + '"');
 });
@@ -92,7 +92,17 @@ check(parts.shortcode.indexOf('aria-live') === -1, 'page source: no aria-live to
 ['data-lp-calc-total', 'data-lp-calc-bar', 'lp-calc__estimate', 'lp-calc__service-price', 'lp-calc__bar', 'data-lp-calc-lines'].forEach(function (needle) {
 	check(parts.shortcode.indexOf(needle) === -1, 'page source: no ' + needle);
 });
-eq(parts.shortcode.match(/<li class="lp-calc__line">.*?<\/li>/g), ['<li class="lp-calc__line"><span class="lp-calc__line-text"><span class="lp-calc__line-label">UAE e-invoicing</span><span class="lp-calc__line-detail">1,000 transactions a year</span></span></li>'], 'page source: step 5 "Your package" lists the default selection, without an amount');
+eq(parts.shortcode.match(/<li class="lp-calc__line">.*?<\/li>/g), ['<li class="lp-calc__line"><span class="lp-calc__line-text"><span class="lp-calc__line-label">UAE e-invoicing</span><span class="lp-calc__line-detail">Up to 1,000 transactions a year</span></span></li>'], 'page source: step 5 "Your package" lists the default selection, without an amount');
+const txOptions = (/<select\b[^>]*data-lp-calc-input="transactions"[^>]*>([\s\S]*?)<\/select>/.exec(parts.shortcode) || ['', ''])[1].match(/<option value="(\d+)"[^>]*>([^<]*)<\/option>/g) || [];
+eq(txOptions.map(function (o) {
+	return o.replace(/<option value="(\d+)"[^>]*>([^<]*)<\/option>/, '$1=$2');
+}), ['1000=Up to 1,000 transactions a year', '2000=Up to 2,000 transactions a year', '3000=Up to 3,000 transactions a year', '4000=Up to 4,000 transactions a year', '5000=Up to 5,000 transactions a year', '10000=Up to 10,000 transactions a year', '20000=Up to 20,000 transactions a year', '30000=Up to 30,000 transactions a year', '40000=Up to 40,000 transactions a year', '50000=Up to 50,000 transactions a year'], 'page source: step 2 options read "Up to …", same values');
+check(parts.shortcode.indexOf('>Annual transactions</label>') !== -1 && parts.shortcode.indexOf('Choose the option that covers the sales and purchase transactions your business processes each year.') !== -1 && parts.shortcode.indexOf('Not sure? Choose the option that covers your volume. Our team confirms the details with you before anything is final.') !== -1 && parts.shortcode.indexOf('We use this to price your UAE e-invoicing.') !== -1, 'page source: step 2 label, intro, note and hint');
+check(parts.shortcode.indexOf('Your registration status helps our team set up your VAT and Corporate Tax services.') !== -1 && parts.shortcode.indexOf('Is your business registered for Corporate Tax?') !== -1, 'page source: step 3 intro and the Corporate Tax question');
+check(/<span class="lp-calc__service-name">Corporate Tax filing<\/span>\s*<span class="lp-calc__service-desc" id="[^"]*-svc-ct-desc">Your annual Corporate Tax return, filed for you\.<\/span>/.test(parts.shortcode), 'page source: step 4 card "Corporate Tax filing"');
+['Corporate Tax registration', 'registration and filing', 'Already registered for Corporate Tax'].forEach(function (needle) {
+	check(parts.shortcode.indexOf(needle) === -1, 'page source: no "' + needle + '"');
+});
 ['quote_ref', 'quote_total', 'quote_summary'].forEach(function (id) {
 	const m = new RegExp('<input[^>]*name="form_fields\\[' + id + '\\]"[^>]*>').exec(parts.form);
 	check(m && !/ value="/.test(m[0]), 'form: hidden ' + id + ' has no value', m && m[0]);
@@ -146,7 +156,7 @@ eq(scfg.services.map(function (x) {
 }), ['accounting', 'reports', 'vat', 'ct', 'payroll', 'expense', 'invoicing', 'einvoicing', 'account_manager'], 'strict filter: an added service with a priced label is left out');
 eq(scfg.transactions.map(function (o) {
 	return Object.keys(o).join(',') + '=' + o.label;
-})[0], 'value,label=1,000 transactions a year', 'strict filter: options carry value and label only, priced labels fall back');
+})[0], 'value,label=Up to 1,000 transactions a year', 'strict filter: options carry value and label only, priced labels fall back');
 eq([scfg.employees[1].label, scfg.statuses[1].label, scfg.business_types[0].label, scfg.business_types.length], ['More than 20 employees', 'Not registered', 'Trading / Wholesale', 8], 'strict filter: employees, status and business labels fall back; an option with a priced value is left out');
 eq([scfg.defaults.employees, scfg.total_label], [undefined, 'Estimated annual total (incl. 5% VAT)'], 'strict filter: a priced default is dropped; a priced total label falls back');
 
@@ -162,14 +172,14 @@ const jsScan = jsCode
 	.replace("parseInt(this.value('transactions'), 10) || 1000", "parseInt(this.value('transactions'), 10) || #")
 	.replace('String(defaults.transactions || 1000)', 'String(defaults.transactions || #)');
 eq(A.findAmounts(jsScan), [], 'calculator.js code: no amount');
-['prices', 'report_each', 'einvoicing_per_1000', 'vat_registration', 'payroll_over_20', 'ct_registered', 'currency', 'aria-live', 'compute(', 'money(', 'data-lp-calc-bar', 'data-lp-calc-total'].forEach(function (needle) {
+['prices', 'report_each', 'einvoicing_per_1000', 'vat_registration', 'payroll_over_20', 'ct_registered', 'ct_not_registered', 'currency', 'aria-live', 'compute(', 'money(', 'data-lp-calc-bar', 'data-lp-calc-total', '.amount', 'Corporate Tax registration'].forEach(function (needle) {
 	check(jsCode.indexOf(needle) === -1, 'calculator.js code: no "' + needle + '"');
 });
 eq(Object.keys(LPCalc).sort(), ['Calculator', 'boot', 'fmtInt', 'init', 'packageLines'], 'calculator.js exports no pricing helper');
 // readme.txt ships in the zip and is a public file on most sites (/wp-content/plugins/...).
 const readme = fs.readFileSync(path.join(H.PLUGIN, 'readme.txt'), 'utf8');
 eq(A.findAmounts(readme), [], 'readme.txt (public in the plugin folder): no amount');
-check(/^Stable tag: 1\.1\.0$/m.test(readme), 'readme.txt: Stable tag 1.1.0');
+check(/^Stable tag: 1\.2\.0$/m.test(readme), 'readme.txt: Stable tag 1.2.0');
 const css = fs.readFileSync(CSS_FILE, 'utf8');
 /** Every content: value of a stylesheet (comments removed), also the last one of a rule without ";". */
 function cssContents(text) {
@@ -222,12 +232,16 @@ const excel = LPCalc.packageLines(cfg, { services: ['accounting', 'vat', 'ct', '
 eq(excel, [
 	{ key: 'accounting', label: 'Accounting and bookkeeping', detail: 'Annual service' },
 	{ key: 'vat', label: 'VAT returns filing and compliance', detail: 'Already VAT registered' },
-	{ key: 'ct', label: 'Corporate Tax registration and filing', detail: 'Includes Corporate Tax registration' },
+	{ key: 'ct', label: 'Corporate Tax filing', detail: 'Annual Corporate Tax return' },
 	{ key: 'payroll', label: 'Payroll and WPS support', detail: 'Up to 20 employees' }
 ], 'Excel example: package lines');
 eq(LPCalc.packageLines(cfg, { services: ['reports', 'einvoicing', 'account_manager'], reports: 1, transactions: 20000, vat_status: 'not_registered' }).map(function (l) {
 	return l.detail;
-}), ['1 report a year', '20,000 transactions a year', 'One point of contact'], 'details: 1 report, a transaction count, account manager without a price');
+}), ['1 report a year', 'Up to 20,000 transactions a year', 'One point of contact'], 'details: 1 report, an "Up to" transaction count, account manager without a price');
+eq(['registered', 'not_registered', ''].map(function (ct) {
+	return LPCalc.packageLines(cfg, { services: ['ct'], ct_status: ct })[0];
+}), Array(3).fill({ key: 'ct', label: 'Corporate Tax filing', detail: 'Annual Corporate Tax return' }), 'Corporate Tax: the same line whatever the registration status');
+eq(LPCalc.packageLines({ services: [{ key: 'einvoicing', label: 'UAE e-invoicing' }] }, { services: ['einvoicing'], transactions: 3000 })[0].detail, 'Up to 3,000 transactions a year', 'a config without transaction labels: the script writes "Up to 3,000 transactions a year" itself');
 
 console.log('no-prices: ' + passes + ' passed, ' + failures + ' failed');
 process.exit(failures ? 1 : 0);

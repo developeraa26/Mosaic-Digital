@@ -197,7 +197,8 @@ const TYPES = { '.css': 'text/css', '.js': 'application/javascript', '.woff2': '
  * such as Zoho failed after the client email went out) | 'failed-not-emailed' (a later action failed and
  * the client was not emailed: the plugin's lp_quote then has no lines and no total) | 'failed-with-lines'
  * (the same failure with the lines still in lp_quote, as 1.1.0 before the review sent it) |
- * 'rate-limited' (form-level message only);
+ * 'legacy-amounts' (each lp_quote line also carries its real amount, as 1.1.0 sent it: the page must
+ * still show placeholders only) | 'rate-limited' (form-level message only);
  * ctl.posts: posted bodies.
  */
 async function serve(page, opts) {
@@ -240,6 +241,11 @@ async function serve(page, opts) {
 					}
 					if (ctl.mode === 'no-lines') {
 						q.lines = [];
+					}
+					if (ctl.mode === 'legacy-amounts') {
+						q.lines.forEach(function (l, i) {
+							l.amount = (oracle.real[i] || {}).text;
+						});
 					}
 					if (ctl.mode === 'failed-not-emailed' || ctl.mode === 'failed-with-lines') {
 						q.email_sent = false;

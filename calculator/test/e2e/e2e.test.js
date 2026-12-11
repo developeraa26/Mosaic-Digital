@@ -47,7 +47,7 @@ const LABELS = {
 	accounting: 'Accounting and bookkeeping',
 	reports: 'Quarterly financial reports',
 	vat: 'VAT returns filing and compliance',
-	ct: 'Corporate Tax registration and filing',
+	ct: 'Corporate Tax filing',
 	payroll: 'Payroll and WPS support',
 	expense: 'Expense management',
 	invoicing: 'Invoicing and payment tracking',
@@ -302,9 +302,60 @@ async function postForm(page, overrides) {
 	}, overrides);
 }
 
-/** A quote line as the page shows it: no detail that only repeats the amount (like the PDF and email). */
+/** The amount on each blurred row of the result screen (since 1.2.0 the server sends no line amount). */
+const PLACEHOLDER = 'AED 0,000';
+
+/** A lp_quote line as the page shows it: a blurred row with its label, its detail and the placeholder. */
 function shown(l) {
-	return { label: l.label, detail: String(l.detail).toLowerCase() === String(l.amount).toLowerCase() ? '' : l.detail, amount: l.amount };
+	return { label: l.label, detail: l.detail, amount: PLACEHOLDER };
+}
+
+/**
+ * The quote lines of a plan, priced by the spec's rules restated independently (1.2.0: Corporate Tax
+ * filing 1,500 whatever the status). The server no longer sends these to the page; the emails, the
+ * PDF, Zoho and the team email carry them.
+ */
+function expectedLines(plan) {
+	const rules = {
+		accounting: function () {
+			return 2000;
+		},
+		reports: function () {
+			return 500 * (plan.reports || 4);
+		},
+		vat: function () {
+			return plan.vat === 'not_registered' ? 2500 : 2000;
+		},
+		ct: function () {
+			return 1500;
+		},
+		payroll: function () {
+			return plan.employees === 'over_20' ? 2000 : 1000;
+		},
+		expense: function () {
+			return 500;
+		},
+		invoicing: function () {
+			return 1000;
+		},
+		einvoicing: function () {
+			return 500 * Math.ceil(plan.tx / 1000);
+		},
+		account_manager: function () {
+			return 0;
+		}
+	};
+	return ORDER.filter(function (k) {
+		return plan.services.indexOf(k) !== -1;
+	}).map(function (k) {
+		const v = rules[k]();
+		return { key: k, label: LABELS[k], value: v, amount: v ? 'AED ' + fmt(v) : 'Included' };
+	});
+}
+
+/** The response JSON with the total taken out: what must hold no amount at all. */
+function withoutTotal(res, total) {
+	return JSON.stringify(res).split('"total":' + JSON.stringify(total)).join('"total":""');
 }
 
 /** Spec format of LP_Calc_Pricing::summary_text(), restated independently. */
@@ -312,7 +363,7 @@ function expectedSummary(ref, plan, businessText, lines, total) {
 	const st = function (v) {
 		return v === 'registered' ? 'Already registered' : 'Not registered';
 	};
-	const out = ['Quote ' + ref, 'Business: ' + businessText, 'Annual transactions: ' + fmt(plan.tx), 'VAT: ' + st(plan.vat), 'Corporate Tax: ' + st(plan.ct)];
+	const out = ['Quote ' + ref, 'Business: ' + businessText, 'Annual transactions: Up to ' + fmt(plan.tx), 'VAT: ' + st(plan.vat), 'Corporate Tax: ' + st(plan.ct)];
 	if (plan.services.indexOf('payroll') !== -1) {
 		out.push('Employees: ' + (plan.employees === 'over_20' ? 'More than 20 employees' : 'Up to 20 employees'));
 	}
@@ -348,9 +399,9 @@ async function happyPath(browser, base, formId) {
 		{ label: LABELS.accounting, detail: 'Annual service' },
 		{ label: LABELS.reports, detail: '2 reports a year' },
 		{ label: LABELS.vat, detail: 'Already VAT registered' },
-		{ label: LABELS.ct, detail: 'Includes Corporate Tax registration' },
+		{ label: LABELS.ct, detail: 'Annual Corporate Tax return' },
 		{ label: LABELS.payroll, detail: 'More than 20 employees' },
-		{ label: LABELS.einvoicing, detail: '10,000 transactions a year' }
+		{ label: LABELS.einvoicing, detail: 'Up to 10,000 transactions a year' }
 	], 'step 5 "Your package": the selection, no amounts');
 	deq(await pageAmounts(page), [], 'step 5: no amount anywhere in the page before sending');
 	await fillContact(page, CUSTOMER);
@@ -380,15 +431,26 @@ async function happyPath(browser, base, formId) {
 	check(/^LPQ-\d{6}-[0-9A-F]{5}$/.test(q.ref), 'server ref format LPQ-YYMMDD-XXXXX', q.ref);
 	const d = new Date();
 	eq(q.ref.slice(4, 10), String(d.getUTCFullYear()).slice(2) + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0'), 'ref carries the UTC date');
-	eq(q.total, 'AED 14,000', 'server total (2,000 + 1,000 + 2,000 + 2,000 + 2,000 + 5,000)');
+	eq(q.total, 'AED 13,500', 'server total (2,000 + 1,000 + 2,000 + 1,500 Corporate Tax filing + 2,000 + 5,000)');
+	const lines = expectedLines(plan);
+	eq(lines.reduce(function (t, l) {
+		return t + l.value;
+	}, 0), 13500, 'the independent price rules give the same total');
 	deq(q.lines.map(function (l) {
 		return l.label;
 	}), ui.map(function (l) {
 		return l.label;
 	}), 'server lines = the services the page listed, in the same order');
 	deq(q.lines.map(function (l) {
-		return l.amount;
-	}), ['AED 2,000', 'AED 1,000', 'AED 2,000', 'AED 2,000', 'AED 2,000', 'AED 5,000'], 'server line amounts');
+		return Object.keys(l).join(',');
+	}), Array(6).fill('key,label,detail'), 'server lines: key, label, detail; no amount');
+	deq(q.lines.map(function (l) {
+		return l.detail;
+	}), ui.map(function (l) {
+		return l.detail;
+	}), 'server line details = the "Your package" details of step 5');
+	deq(A.findAmounts(withoutTotal(res, q.total)), [], 'response JSON: the total is the only amount');
+	eq((JSON.stringify(res).match(/AED/g) || []).length, 1, 'response JSON: "AED" once, in the total');
 	eq(q.email, CUSTOMER.email, 'lp_quote.email');
 	eq(q.email_sent, true, 'lp_quote.email_sent');
 	eq(res.data.message, 'Thank you. Your quotation is on its way to your inbox.', 'success message from page.json');
@@ -398,8 +460,12 @@ async function happyPath(browser, base, formId) {
 	eq(panel.title, 'Thank you, Test.', 'result title');
 	eq(panel.lead, 'Your quotation ' + q.ref + ' is on its way to ' + CUSTOMER.email + '.', 'result lead names the server ref and email');
 	eq(panel.heading, 'Your quotation ' + q.ref, 'result heading carries the server ref');
-	deq(panel.lines, q.lines.map(shown), 'result lines = server lines');
+	deq(panel.lines, q.lines.map(shown), 'result: one blurred row per server line, with the placeholder amount');
 	eq(panel.total, q.total, 'result total = server total');
+	deq(await page.evaluate(function () {
+		const ul = document.querySelector('[data-lp-calc-result] .lp-calc__lines--blurred');
+		return [getComputedStyle(ul).filter, ul.getAttribute('aria-hidden'), getComputedStyle(document.querySelector('[data-lp-calc-result] .lp-calc__summary-total')).filter, document.querySelector('.lp-calc__breakdown-note').textContent];
+	}), ['blur(5px)', 'true', 'none', 'Your full price breakdown is in the PDF quotation we\'ve emailed to ' + CUSTOMER.email + '.'], 'result: rows blurred and aria-hidden, total clear, caption names the inbox');
 	check((await pageAmounts(page)).length > 0, 'the price appears only now, on the result screen');
 	eq(await page.locator('.lp-calc__result a[href$=".pdf"], .lp-calc__result [download]').count(), 0, 'no PDF download on the page');
 	await shot(page, '1440-result');
@@ -407,8 +473,9 @@ async function happyPath(browser, base, formId) {
 	// Zoho lead (fake action: replace_setting_shortcodes() of the page.json mapping).
 	eq(req.zoho.length, 1, 'Zoho action ran once');
 	const z = req.zoho[0] || {};
-	const summary = expectedSummary(q.ref, plan, 'Trading / Wholesale', q.lines, q.total);
+	const summary = expectedSummary(q.ref, plan, 'Trading / Wholesale', lines, q.total);
 	eq(z.Description, 'Client Company Name: ' + CUSTOMER.company + '\n\nPackage calculator estimate:\n' + summary, 'Zoho Description = company + server summary (spec format)');
+	check(z.Description.indexOf('\nAnnual transactions: Up to 10,000\n') !== -1 && z.Description.indexOf('\nCorporate Tax: Not registered\n') !== -1 && z.Description.indexOf('\n- Corporate Tax filing: AED 1,500\n') !== -1 && z.Description.indexOf('registration and filing') === -1, 'Zoho Description: the 1.2.0 wording, the Corporate Tax answer and the full breakdown', z.Description);
 	eq(z.Lead_Form, 'Ledgerplus Package Calculator', 'Zoho Lead_Form');
 	eq(z.Lead_Source, 'Website', 'Zoho Lead_Source');
 	eq(z.Lead_Status, 'Prospecting', 'Zoho Lead_Status');
@@ -431,12 +498,14 @@ async function happyPath(browser, base, formId) {
 	check(te.content.indexOf(summary) !== -1, 'team email content has the server summary', te.content.slice(0, 400));
 	check(/white-space:\s*pre-wrap[^>]*>\s*Quote LPQ-/.test(te.content), 'summary sits in a pre-wrap cell');
 	check(te.content.indexOf(q.total) !== -1 && te.content.indexOf('[field id=') === -1, 'team email: total present, every [field] replaced');
+	check(te.content.indexOf('Annual transactions: Up to 10,000') !== -1 && te.content.indexOf('- Corporate Tax filing: AED 1,500') !== -1 && te.content.indexOf('- UAE e-invoicing: AED 5,000') !== -1 && te.content.indexOf('registration and filing') === -1, 'team email: the 1.2.0 wording and the full breakdown');
 
 	// Saved submission (save-to-database) has the server fields.
 	const saved = req.saved[0] || {};
 	eq(saved.quote_ref, q.ref, 'saved quote_ref');
 	eq(saved.quote_total, q.total, 'saved quote_total');
-	eq(saved.lpc_services, 'Accounting and bookkeeping, Quarterly financial reports, VAT returns filing and compliance, Corporate Tax registration and filing, Payroll and WPS support, UAE e-invoicing', 'saved lpc_services as labels');
+	eq(saved.lpc_services, 'Accounting and bookkeeping, Quarterly financial reports, VAT returns filing and compliance, Corporate Tax filing, Payroll and WPS support, UAE e-invoicing', 'saved lpc_services as labels');
+	eq(saved.lpc_ct_status, 'not_registered', 'saved lpc_ct_status: the step 3 answer still reaches the entry');
 	deq({ e: saved.lpc_employees, r: saved.lpc_reports, b: saved.lpc_business, o: saved.lpc_business_other }, { e: 'More than 20 employees', r: '2', b: 'Trading / Wholesale', o: '' }, 'saved selection fields match the quote');
 
 	// Client email with the PDF.
@@ -454,13 +523,19 @@ async function happyPath(browser, base, formId) {
 	const html = fs.readFileSync(m.html_file, 'utf8');
 	check(html.indexOf('Hi Test') !== -1 && html.indexOf(q.ref) !== -1 && html.indexOf(q.total) !== -1, 'client email body: greeting, ref, total');
 	check(/^Hi Test,/.test(m.alt_body), 'plain-text part set');
+	check(lines.every(function (l) {
+		return html.indexOf(l.label) !== -1 && html.indexOf(l.amount) !== -1 && m.alt_body.indexOf('- ' + l.label + ': ' + l.amount) !== -1;
+	}) && html.indexOf('Annual Corporate Tax return') !== -1 && html.indexOf('Up to 10,000 transactions a year (AED 500 per 1,000)') !== -1 && html.indexOf('registration and filing') === -1, 'client email (HTML and plain text): the full breakdown with every line amount and the 1.2.0 wording', m.alt_body);
 	if (a.saved_as) {
 		const txt = pdfText(a.saved_as).replace(/[ \t]+/g, ' ');
-		['QUOTATION ESTIMATE', q.ref, CUSTOMER.name, CUSTOMER.company, CUSTOMER.email, 'Trading / Wholesale', '10,000', 'More than 20 employees', '14,000', 'QUOTATION ACCEPTANCE', 'Page 1 of 1'].concat(q.lines.map(function (l) {
+		['QUOTATION ESTIMATE', q.ref, CUSTOMER.name, CUSTOMER.company, CUSTOMER.email, 'Trading / Wholesale', 'Up to 10,000', 'More than 20 employees', '13,500', 'Annual Corporate Tax return', 'Up to 10,000 transactions a year (AED 500 per 1,000)', 'QUOTATION ACCEPTANCE', 'Page 1 of 1'].concat(lines.map(function (l) {
 			return l.label;
+		}), lines.map(function (l) {
+			return fmt(l.value);
 		})).forEach(function (needle) {
 			check(txt.indexOf(needle) !== -1, 'PDF shows "' + needle + '"');
 		});
+		check(txt.indexOf('registration and filing') === -1 && txt.indexOf('Includes Corporate Tax registration') === -1, 'PDF: no Corporate Tax registration wording');
 		execFileSync('pdftoppm', ['-r', '110', '-png', '-f', '1', '-l', '1', a.saved_as, path.join(OUT, 'e2e-quote')]);
 	}
 
@@ -518,12 +593,13 @@ async function tampered(browser, base) {
 	deq((await resultPanel(page)).lines, q.lines.map(shown), 'result lines = server lines (no detail that repeats the amount)');
 	eq((q.lines.filter(function (l) {
 		return l.key === 'account_manager';
-	})[0] || {}).detail, 'Included', 'lp_quote keeps the account manager detail; the page shows "Included" once');
+	})[0] || {}).detail, 'One point of contact', 'lp_quote: the account manager detail of "Your package" (not "Included")');
+	deq(A.findAmounts(withoutTotal(res, q.total)), [], 'tampered: the response JSON has the total as its only amount');
 	check(q.ref !== 'LPQ-000000-00000', 'server made its own ref');
 	const z = req.zoho[0] || {};
 	eq(z.Lead_Form, 'Ledgerplus Package Calculator', 'Zoho Lead_Form forced to the server value');
 	eq(z.Lead_Source, 'Website', 'Zoho Lead_Source forced to the server value');
-	const summary = expectedSummary(q.ref, plan, 'Other (Yacht charter (field id="email"))', q.lines, q.total);
+	const summary = expectedSummary(q.ref, plan, 'Other (Yacht charter (field id="email"))', expectedLines(plan), q.total);
 	eq(z.Description, 'Client Company Name: Test Marine LLC\n\nPackage calculator estimate:\n' + summary, 'Zoho Description = server summary (no Employees/Reports lines, Other text cleaned, no shortcode)');
 	check(z.Description.indexOf('Tampered') === -1 && !/AED [12](?![,\d])/.test(z.Description) && z.Description.indexOf('tamper.test@example.com') === -1 && z.Description.indexOf('<b>') === -1, 'no tampered value, tag or expanded [field] in the Description', z.Description);
 	const saved = req.saved[0] || {};
@@ -801,21 +877,22 @@ async function hookPaths(browser, base) {
 		check(req.response.success === true && /^LPQ-\d{6}-[0-9A-F]{5}$/.test(q.ref), label + ': success with a server ref', req.response);
 		eq(q.total, 'AED 7,000', label + ': lp_quote total (2,000 + 2,500 + 1,500 + 1,000)');
 		deq(q.lines.map(function (l) {
-			return l.amount;
-		}), ['AED 2,000', 'AED 2,500', 'AED 1,500', 'AED 1,000'], label + ': lp_quote lines');
+			return l.label + ': ' + l.detail;
+		}), ['Accounting and bookkeeping: Annual service', 'VAT returns filing and compliance: Includes VAT registration', 'Corporate Tax filing: Annual Corporate Tax return', 'UAE e-invoicing: Up to 2,000 transactions a year'], label + ': lp_quote lines (label and detail, no amount)');
+		deq(A.findAmounts(withoutTotal(req.response, q.total)), [], label + ': the response JSON has the total as its only amount');
 		const m = req.mails[0] || { attachments: [] };
 		eq(m.subject, 'Your Ledger Plus package estimate (' + q.ref + ')', label + ': client email with the server ref');
 		check(fs.readFileSync(m.html_file, 'utf8').indexOf('AED 7,000') !== -1, label + ': client email has the total');
 		if (m.attachments[0]) {
 			const txt = pdfText(m.attachments[0].saved_as).replace(/[ \t]+/g, ' ');
-			check(txt.indexOf(q.ref) !== -1 && txt.indexOf('7,000') !== -1 && txt.indexOf('2,500') !== -1, label + ': PDF has the ref and the figures', txt.slice(0, 600));
+			check(txt.indexOf(q.ref) !== -1 && txt.indexOf('7,000') !== -1 && txt.indexOf('2,500') !== -1 && txt.indexOf('1,500') !== -1 && txt.indexOf('Corporate Tax filing') !== -1, label + ': PDF has the ref and the figures', txt.slice(0, 600));
 		} else {
 			check(false, label + ': PDF attached');
 		}
 		const panel = await resultPanel(s.page);
 		eq(panel.total, q.total, label + ': the result shows the server total');
 		await s.context.close();
-		return { req: req, q: q, summary: expectedSummary(q.ref, plan, 'Retail', q.lines, q.total) };
+		return { req: req, q: q, summary: expectedSummary(q.ref, plan, 'Retail', expectedLines(plan), q.total) };
 	};
 
 	// Without actions_before: process() wrote the figures before the actions.

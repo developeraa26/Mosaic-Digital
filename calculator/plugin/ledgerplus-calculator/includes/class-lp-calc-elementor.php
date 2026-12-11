@@ -504,8 +504,9 @@ final class LP_Calc_Elementor {
 	/* ------------------------------------------------------------------ 3. After the actions */
 
 	/**
-	 * Action `elementor_pro/forms/new_record`: builds the PDF, emails the client and returns
-	 * the server's breakdown to the page. Never breaks the form response.
+	 * Action `elementor_pro/forms/new_record`: builds the PDF, emails the client (both with the full
+	 * breakdown) and returns the server's total and the selected services, without their amounts, to
+	 * the page. Never breaks the form response.
 	 *
 	 * @param object $record       Form record.
 	 * @param object $ajax_handler Ajax handler.
@@ -586,22 +587,33 @@ final class LP_Calc_Elementor {
 	}
 
 	/**
-	 * The `lp_quote` response data.
+	 * The `lp_quote` response data. The total is the only amount in it.
 	 *
-	 * @param array $data    Quote data.
+	 * Since 1.2.0 the page shows the total and blurs the per-service breakdown (the PDF and the client
+	 * email carry it), so the per-service amounts never reach the browser: each line has its key, its
+	 * label and the "Your package" detail of step 5 (LP_Calc_Pricing::package_lines()), which states
+	 * no price. A detail that would state one is left empty.
+	 *
+	 * @param array $data    Quote data (ref, quote, contact, selection).
 	 * @param bool  $sent    Whether the client email was sent.
 	 * @param bool  $figures Whether to include the lines and the total (false: `lines` is empty and
 	 *                       `total` is '', for a failed response the page shows as an error).
-	 * @return array
+	 * @return array{ref:string, lines:array<int,array{key:string,label:string,detail:string}>, total:string, email:string, email_sent:bool}
 	 */
 	public static function response_data( array $data, $sent, $figures = true ) {
-		$lines = array();
+		$lines   = array();
+		$details = array();
+		if ( $figures && isset( $data['selection'] ) && is_array( $data['selection'] ) ) {
+			foreach ( LP_Calc_Pricing::package_lines( $data['selection'] ) as $package_line ) {
+				$details[ $package_line['key'] ] = $package_line['detail'];
+			}
+		}
 		foreach ( $figures ? $data['quote']['lines'] : array() as $line ) {
+			$detail  = isset( $details[ $line['key'] ] ) ? (string) $details[ $line['key'] ] : '';
 			$lines[] = array(
-				'key'    => $line['key'],
-				'label'  => $line['label'],
-				'detail' => $line['detail'],
-				'amount' => LP_Calc_Pricing::line_amount_text( $line ),
+				'key'    => (string) $line['key'],
+				'label'  => (string) $line['label'],
+				'detail' => LP_Calc_Pricing::mentions_price( $detail ) ? '' : $detail,
 			);
 		}
 		return array(

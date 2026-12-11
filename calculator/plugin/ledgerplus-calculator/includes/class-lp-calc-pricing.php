@@ -71,8 +71,7 @@ final class LP_Calc_Pricing {
 			'report_each'         => 500,
 			'vat'                 => 2000,
 			'vat_registration'    => 500,
-			'ct_registered'       => 1500,
-			'ct_not_registered'   => 2000,
+			'ct'                  => 1500,
 			'payroll'             => 1000,
 			'payroll_over_20'     => 1000,
 			'expense'             => 500,
@@ -92,7 +91,7 @@ final class LP_Calc_Pricing {
 			'accounting'      => 'Accounting and bookkeeping',
 			'reports'         => 'Quarterly financial reports',
 			'vat'             => 'VAT returns filing and compliance',
-			'ct'              => 'Corporate Tax registration and filing',
+			'ct'              => 'Corporate Tax filing',
 			'payroll'         => 'Payroll and WPS support',
 			'expense'         => 'Expense management',
 			'invoicing'       => 'Invoicing and payment tracking',
@@ -118,7 +117,7 @@ final class LP_Calc_Pricing {
 			'accounting'      => self::money( $p['accounting'] ) . ' a year',
 			'reports'         => self::money( $p['report_each'] ) . ' per report',
 			'vat'             => 'From ' . self::money( $p['vat'] ) . ' a year',
-			'ct'              => 'From ' . self::money( min( $p['ct_registered'], $p['ct_not_registered'] ) ) . ' a year',
+			'ct'              => self::money( $p['ct'] ) . ' a year',
 			'payroll'         => 'From ' . self::money( $p['payroll'] ) . ' a year',
 			'expense'         => self::money( $p['expense'] ) . ' a year',
 			'invoicing'       => self::money( $p['invoicing'] ) . ' a year',
@@ -132,7 +131,7 @@ final class LP_Calc_Pricing {
 			'accounting'      => 'Bookkeeping and accounts kept up to date all year.',
 			'reports'         => 'Financial reports each quarter, 1 to 4 a year.',
 			'vat'             => 'VAT returns filed for you. Registration included if you are not registered.',
-			'ct'              => 'Corporate Tax return filed for you. Registration included if you are not registered.',
+			'ct'              => 'Your annual Corporate Tax return, filed for you.',
 			'payroll'         => 'Payroll runs and WPS salary files.',
 			'expense'         => 'Expense claims and receipts tracked.',
 			'invoicing'       => 'Invoices issued and customer payments tracked.',
@@ -204,11 +203,20 @@ final class LP_Calc_Pricing {
 			),
 		);
 
-		$filtered = apply_filters( 'lp_calc_config', $config );
+		// The filter also gets the 1.1.0 Corporate Tax keys, both set to the filing price, so a 1.1.0
+		// filter that reads or adjusts them (`+= 200`) still works. sanitize_prices() maps a changed
+		// `ct_registered` to `ct` and drops both keys again.
+		$for_filter            = $config;
+		$for_filter['prices'] += array(
+			'ct_registered'     => $p['ct'],
+			'ct_not_registered' => $p['ct'],
+		);
+
+		$filtered = apply_filters( 'lp_calc_config', $for_filter );
 		if ( ! is_array( $filtered ) ) {
 			return $config;
 		}
-		$filtered['prices'] = self::sanitize_prices( isset( $filtered['prices'] ) ? $filtered['prices'] : array() );
+		$filtered['prices'] = self::sanitize_prices( isset( $filtered['prices'] ) ? $filtered['prices'] : array(), $p['ct'] );
 		return $filtered;
 	}
 
@@ -389,7 +397,8 @@ final class LP_Calc_Pricing {
 					$detail = 'not_registered' === $sel['vat_status'] ? 'Includes VAT registration' : 'Already VAT registered';
 					break;
 				case 'ct':
-					$detail = 'registered' === $sel['ct_status'] ? 'Already registered for Corporate Tax' : 'Includes Corporate Tax registration';
+					// Filing only since 1.2.0: the same line whatever the registration status.
+					$detail = 'Annual Corporate Tax return';
 					break;
 				case 'payroll':
 					$emp    = 'over_20' === $sel['employees'] ? 'over_20' : 'up_to_20';
@@ -462,13 +471,24 @@ final class LP_Calc_Pricing {
 	}
 
 	/**
-	 * @param mixed $prices Prices from a filter.
+	 * Since 1.2.0 Corporate Tax is filing only, at one price (`ct`). config() gives the filter the
+	 * 1.1.0 keys `ct_registered` and `ct_not_registered` too, both set to `ct`. A filter written for
+	 * 1.1.0 that sets or adjusts `ct_registered` keeps working: when the filter leaves `ct` as it was,
+	 * `ct_registered` is the filing price. `ct_not_registered` (registration and filing) is no longer
+	 * used. Neither old key is in the result.
+	 *
+	 * @param mixed    $prices Prices from a filter.
+	 * @param int|null $ct     The `ct` price before the filter ran (null: the default).
 	 * @return array<string,int>
 	 */
-	private static function sanitize_prices( $prices ) {
+	private static function sanitize_prices( $prices, $ct = null ) {
 		$out = self::default_prices();
 		if ( ! is_array( $prices ) ) {
 			return $out;
+		}
+		$ct = null === $ct ? $out['ct'] : $ct;
+		if ( isset( $prices['ct_registered'] ) && is_numeric( $prices['ct_registered'] ) && ( ! isset( $prices['ct'] ) || ( is_numeric( $prices['ct'] ) && (float) $prices['ct'] === (float) $ct ) ) ) {
+			$prices['ct'] = $prices['ct_registered'];
 		}
 		foreach ( $out as $key => $default ) {
 			if ( isset( $prices[ $key ] ) && is_numeric( $prices[ $key ] ) ) {
@@ -656,13 +676,10 @@ final class LP_Calc_Pricing {
 					}
 					break;
 				case 'ct':
-					if ( 'registered' === $sel['ct_status'] ) {
-						$amount = $p['ct_registered'];
-						$detail = 'Already registered for Corporate Tax';
-					} else {
-						$amount = $p['ct_not_registered'];
-						$detail = 'Includes Corporate Tax registration';
-					}
+					// Filing only since 1.2.0: one price whatever ct_status is (the answer still goes
+					// to the team, Zoho and the PDF details).
+					$amount = $p['ct'];
+					$detail = 'Annual Corporate Tax return';
 					break;
 				case 'payroll':
 					if ( 'over_20' === $sel['employees'] ) {
@@ -676,7 +693,7 @@ final class LP_Calc_Pricing {
 				case 'einvoicing':
 					$tx     = max( 0, (int) $sel['transactions'] );
 					$amount = (int) ceil( $tx / 1000 ) * $p['einvoicing_per_1000'];
-					$detail = number_format( $tx ) . ' transactions a year (' . self::money( $p['einvoicing_per_1000'] ) . ' per 1,000)';
+					$detail = self::transactions_label( $tx ) . ' (' . self::money( $p['einvoicing_per_1000'] ) . ' per 1,000)';
 					break;
 				case 'account_manager':
 					$amount = $p['account_manager'];
@@ -724,11 +741,13 @@ final class LP_Calc_Pricing {
 	}
 
 	/**
+	 * The volume as the page, the quote and the PDF write it: the option covers up to that count.
+	 *
 	 * @param int $n Transactions a year.
-	 * @return string For example "10,000 transactions a year".
+	 * @return string For example "Up to 10,000 transactions a year".
 	 */
 	public static function transactions_label( $n ) {
-		return number_format( (int) $n ) . ' transactions a year';
+		return 'Up to ' . number_format( (int) $n ) . ' transactions a year';
 	}
 
 	/**
@@ -788,7 +807,7 @@ final class LP_Calc_Pricing {
 	public static function profile_rows( array $selection ) {
 		$sel  = array_merge( self::DEFAULTS, $selection );
 		$rows = array(
-			array( 'Annual transactions', number_format( (int) $sel['transactions'] ) ),
+			array( 'Annual transactions', 'Up to ' . number_format( (int) $sel['transactions'] ) ),
 			array( 'VAT', self::status_label( $sel['vat_status'] ) ),
 			array( 'Corporate Tax', self::status_label( $sel['ct_status'] ) ),
 		);

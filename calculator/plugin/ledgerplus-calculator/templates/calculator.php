@@ -50,7 +50,7 @@ $lp_business_types = $lp_options( isset( $config['business_types'] ) ? $config['
 $lp_transactions   = $lp_options(
 	isset( $config['transactions'] ) ? $config['transactions'] : array(),
 	static function ( $n ) {
-		return number_format( (int) $n ) . ' transactions a year';
+		return 'Up to ' . number_format( (int) $n ) . ' transactions a year';
 	}
 );
 $lp_reports_options = $lp_options(
@@ -74,7 +74,7 @@ $lp_default_emp      = isset( $lp_defaults['employees'] ) ? (string) $lp_default
 $lp_default_reports  = isset( $lp_defaults['reports'] ) ? (string) $lp_defaults['reports'] : '4';
 $lp_default_services = isset( $lp_defaults['services'] ) ? array_map( 'strval', (array) $lp_defaults['services'] ) : array( 'einvoicing' );
 
-// The default package (e-invoicing at 1,000 transactions), printed so step 5 is right before
+// The default package (e-invoicing, up to 1,000 transactions), printed so step 5 is right before
 // calculator.js runs. calculator.js renders the same markup on every change. No amounts.
 $lp_package = array();
 if ( class_exists( 'LP_Calc_Pricing' ) && method_exists( 'LP_Calc_Pricing', 'package_lines' ) ) {
@@ -94,7 +94,7 @@ $lp_descriptions = array(
 	'accounting'      => 'Bookkeeping and accounts kept up to date all year.',
 	'reports'         => 'Financial reports each quarter, 1 to 4 a year.',
 	'vat'             => 'VAT returns filed for you. Registration included if you are not registered.',
-	'ct'              => 'Corporate Tax return filed for you. Registration included if you are not registered.',
+	'ct'              => 'Your annual Corporate Tax return, filed for you.',
 	'payroll'         => 'Payroll runs and WPS salary files.',
 	'expense'         => 'Expense claims and receipts tracked.',
 	'invoicing'       => 'Invoices issued and customer payments tracked.',
@@ -199,7 +199,7 @@ $lp_icon_mail  = '<svg class="lp-calc__icon" viewBox="0 0 24 24" width="20" heig
 				<?php /* Step 2: Volumes */ ?>
 				<div class="lp-calc__panel" data-lp-calc-panel="2" hidden>
 					<h2 class="lp-calc__title" id="<?php echo esc_attr( $lp_uid ); ?>-h2" tabindex="-1"><?php esc_html_e( 'What are your annual transaction volumes?', 'ledgerplus-calculator' ); ?></h2>
-					<p class="lp-calc__intro"><?php esc_html_e( 'Select the approximate number of sales and purchase transactions your business processes each year.', 'ledgerplus-calculator' ); ?></p>
+					<p class="lp-calc__intro"><?php esc_html_e( 'Choose the option that covers the sales and purchase transactions your business processes each year.', 'ledgerplus-calculator' ); ?></p>
 
 					<div class="lp-calc__field" data-lp-calc-field="transactions">
 						<label class="lp-calc__label" for="<?php echo esc_attr( $lp_uid ); ?>-transactions"><?php esc_html_e( 'Annual transactions', 'ledgerplus-calculator' ); ?></label>
@@ -213,13 +213,13 @@ $lp_icon_mail  = '<svg class="lp-calc__icon" viewBox="0 0 24 24" width="20" heig
 						<p class="lp-calc__hint" id="<?php echo esc_attr( $lp_uid ); ?>-hint-transactions"><?php esc_html_e( 'We use this to price your UAE e-invoicing.', 'ledgerplus-calculator' ); ?></p>
 					</div>
 
-					<p class="lp-calc__note"><?php esc_html_e( 'Not sure? Choose the closest volume. Our team confirms the details with you before anything is final.', 'ledgerplus-calculator' ); ?></p>
+					<p class="lp-calc__note"><?php esc_html_e( 'Not sure? Choose the option that covers your volume. Our team confirms the details with you before anything is final.', 'ledgerplus-calculator' ); ?></p>
 				</div>
 
 				<?php /* Step 3: Tax status */ ?>
 				<div class="lp-calc__panel" data-lp-calc-panel="3" hidden>
 					<h2 class="lp-calc__title" id="<?php echo esc_attr( $lp_uid ); ?>-h3" tabindex="-1"><?php esc_html_e( 'Tell us about your tax registration.', 'ledgerplus-calculator' ); ?></h2>
-					<p class="lp-calc__intro"><?php esc_html_e( 'Your current registration status shapes the VAT and Corporate Tax services in your package.', 'ledgerplus-calculator' ); ?></p>
+					<p class="lp-calc__intro"><?php esc_html_e( 'Your registration status helps our team set up your VAT and Corporate Tax services.', 'ledgerplus-calculator' ); ?></p>
 
 					<?php
 					$lp_tax_questions = array(

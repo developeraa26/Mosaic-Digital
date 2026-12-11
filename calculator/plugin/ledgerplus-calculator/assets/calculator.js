@@ -7,7 +7,9 @@
  * quote after a successful submit.
  *
  * The browser prices nothing: the price shows only on the result screen, from the server's response
- * (lp_quote). In Node, require() returns the pure helper packageLines() for the tests.
+ * (lp_quote). Since 1.2.0 that is the total only: the per-service rows are blurred, with placeholder
+ * amounts, because the server sends no per-service amount (the PDF quotation has the breakdown).
+ * In Node, require() returns the pure helper packageLines() for the tests.
  */
 (function (root, factory) {
 	'use strict';
@@ -39,8 +41,7 @@
 		annual: 'Annual service',
 		vatIncluded: 'Includes VAT registration',
 		vatAlready: 'Already VAT registered',
-		ctIncluded: 'Includes Corporate Tax registration',
-		ctAlready: 'Already registered for Corporate Tax',
+		ctFiling: 'Annual Corporate Tax return',
 		accountManager: 'One point of contact',
 		errBusiness: 'Please choose your business activity.',
 		errBusinessOther: 'Please tell us your business activity (up to 80 characters).',
@@ -60,8 +61,13 @@
 		nextText: 'A Ledger Plus advisor will review your selections and contact you within one business day to confirm scope and pricing.',
 		startAgain: 'Start again',
 		yourQuote: 'Your quotation',
-		yourPackage: 'Your package'
+		yourPackage: 'Your package',
+		breakdownEmailed: 'Your full price breakdown is in the PDF quotation we\'ve emailed to ',
+		breakdownAdvisor: 'A Ledger Plus advisor will send you the full price breakdown.'
 	};
+
+	/** The amount on each blurred row of the result: not a real figure (the server sends none). */
+	var PLACEHOLDER_DIGITS = '0,000';
 
 	/* ------------------------------------------------------------------ */
 	/* Pure helpers (shared with the Node tests)                           */
@@ -124,13 +130,14 @@
 			case 'vat':
 				return sel.vat_status === 'not_registered' ? TEXT.vatIncluded : TEXT.vatAlready;
 			case 'ct':
-				return sel.ct_status === 'registered' ? TEXT.ctAlready : TEXT.ctIncluded;
+				// Filing only since 1.2.0: the same line whatever the registration status.
+				return TEXT.ctFiling;
 			case 'payroll':
 				n = sel.employees === 'over_20' ? 'over_20' : 'up_to_20';
 				return optionLabel(cfg.employees, n, n === 'over_20' ? 'More than 20 employees' : 'Up to 20 employees');
 			case 'einvoicing':
 				n = Math.max(0, parseInt(sel.transactions, 10) || 0);
-				return optionLabel(cfg.transactions, n, fmtInt(n) + ' transactions a year');
+				return optionLabel(cfg.transactions, n, 'Up to ' + fmtInt(n) + ' transactions a year');
 			case 'account_manager':
 				return TEXT.accountManager;
 			default: // accounting, expense, invoicing, and any service a filter adds.
@@ -405,8 +412,8 @@
 	};
 
 	/**
-	 * A line of a list: label, detail and, on the result screen only, the server's amount. A detail
-	 * that only repeats the amount ("Included") is left out, as in LP_Calc_Quote_PDF::detail().
+	 * A line of a list: label, detail and, on the result screen's blurred rows only, the placeholder
+	 * amount. A detail that only repeats the amount is left out, as in LP_Calc_Quote_PDF::detail().
 	 */
 	function lineItem(label, detail, amount) {
 		var hasAmount = amount !== null && amount !== undefined;
@@ -1055,10 +1062,13 @@
 	};
 
 	/**
-	 * The result screen. The price shows here for the first time, from the server's lp_quote. Without
-	 * server lines (an unexpected server path) it shows no figures: only the wording and the package.
+	 * The result screen. The price shows here for the first time, from the server's lp_quote: the total,
+	 * clear, and under it the selected services, blurred, with a placeholder amount each (the server
+	 * sends no per-service amount; the PDF quotation has them). A caption that screen readers get
+	 * instead of the blurred rows says where the breakdown is. Without server lines (an unexpected
+	 * server path) it shows no figures: only the wording and the package.
 	 *
-	 * @param {Object|null} quote lp_quote: {ref, lines: [{key, label, detail, amount}], total, email, email_sent}.
+	 * @param {Object|null} quote lp_quote: {ref, lines: [{key, label, detail}], total, email, email_sent}.
 	 */
 	Calculator.prototype.showResult = function (quote) {
 		var cfg = this.cfg;
@@ -1113,7 +1123,8 @@
 		var summary = make('div', 'lp-calc__summary lp-calc__summary--result');
 		var ul;
 		if (hasLines) {
-			// The server's figures: the total first, then the lines.
+			// The server's total, clear; then the services, blurred, and where the breakdown is.
+			var total = String(quote.total || '');
 			var heading = make('p', 'lp-calc__summary-title', TEXT.yourQuote);
 			if (ref) {
 				appendText(heading, ' ');
@@ -1122,12 +1133,40 @@
 			summary.appendChild(heading);
 			var totalRow = make('div', 'lp-calc__summary-total lp-calc__summary-total--strong');
 			totalRow.appendChild(make('span', 'lp-calc__summary-total-label', cfg.total_label || 'Estimated annual total (incl. 5% VAT)'));
-			totalRow.appendChild(make('strong', 'lp-calc__summary-total-amount', String(quote.total || '')));
+			totalRow.appendChild(make('strong', 'lp-calc__summary-total-amount', total));
 			summary.appendChild(totalRow);
-			ul = make('ul', 'lp-calc__lines lp-calc__lines--summary');
+
+			// The placeholder: the total's prefix (its currency code), then PLACEHOLDER_DIGITS.
+			var prefix = total.replace(/[\d.,\s]+$/, '').trim();
+			var placeholder = (prefix ? prefix + ' ' : '') + PLACEHOLDER_DIGITS;
+			// One or two rows: the caption goes under them, not over them (it would hide them all).
+			var breakdown = make('div', 'lp-calc__breakdown' + (quote.lines.length < 3 ? ' lp-calc__breakdown--short' : ''));
+			ul = make('ul', 'lp-calc__lines lp-calc__lines--summary lp-calc__lines--blurred');
+			ul.setAttribute('aria-hidden', 'true');
 			quote.lines.forEach(function (l) {
-				ul.appendChild(lineItem(String(l.label), l.detail ? String(l.detail) : '', String(l.amount)));
+				// Never l.amount: a per-service amount is not shown, even if a server sent one.
+				ul.appendChild(lineItem(String(l.label || ''), l.detail ? String(l.detail) : '', placeholder));
 			});
+			// The rows' own wrapper clips the blur; the caption stays outside it (its shadow is not cut).
+			var rows = make('div', 'lp-calc__breakdown-rows');
+			rows.appendChild(ul);
+			breakdown.appendChild(rows);
+			var note = make('p', 'lp-calc__breakdown-note');
+			var noteIcon = make('span', 'lp-calc__breakdown-icon');
+			noteIcon.setAttribute('aria-hidden', 'true');
+			noteIcon.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+			note.appendChild(noteIcon);
+			var noteText = make('span', 'lp-calc__breakdown-text');
+			if (quote.email_sent !== false) {
+				appendText(noteText, TEXT.breakdownEmailed);
+				noteText.appendChild(email ? emailStrong(email) : make('strong', '', 'your inbox'));
+				appendText(noteText, '.');
+			} else {
+				appendText(noteText, TEXT.breakdownAdvisor);
+			}
+			note.appendChild(noteText);
+			breakdown.appendChild(note);
+			summary.appendChild(breakdown);
 		} else {
 			// No server figures: the selection only, never a price worked out in the browser.
 			summary.appendChild(make('p', 'lp-calc__summary-title', TEXT.yourPackage));
@@ -1135,8 +1174,8 @@
 			packageLines(cfg, this.state()).forEach(function (l) {
 				ul.appendChild(lineItem(l.label, l.detail, null));
 			});
+			summary.appendChild(ul);
 		}
-		summary.appendChild(ul);
 		box.appendChild(summary);
 
 		var nextBox = make('div', 'lp-calc__next');
@@ -1175,6 +1214,20 @@
 
 	function appendText(el, text) {
 		el.appendChild(doc.createTextNode(text));
+	}
+
+	/** An email address in bold, allowed to wrap before the "@" (the caption breaks it there on a phone). */
+	function emailStrong(email) {
+		var strong = make('strong', '');
+		var at = String(email).lastIndexOf('@');
+		if (at > 0) {
+			appendText(strong, String(email).slice(0, at));
+			strong.appendChild(doc.createElement('wbr'));
+			appendText(strong, String(email).slice(at));
+		} else {
+			appendText(strong, String(email));
+		}
+		return strong;
 	}
 
 	Calculator.prototype.restart = function () {

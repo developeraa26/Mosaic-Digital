@@ -13,8 +13,9 @@
  * Allowed, because the visitor needs them and they are counts, not prices (each is replaced by "#"
  * before the search). Nothing else is allowed: a value="2000" or data-*-value="2000" anywhere else
  * is an amount.
- *   1. "1,000 transactions a year" and the other transaction volume labels (step 2 select options,
- *      step 5 "Your package" line, the config's transaction labels);
+ *   1. "1,000 transactions a year" and the other transaction volume labels, also inside "Up to 1,000
+ *      transactions a year" (step 2 select options, step 5 "Your package" line, the result screen's
+ *      service rows, the config's transaction labels);
  *   2. the numeric values of that list, 1000 to 50000, in three places only:
  *      - value="1000" on the <option>s of the step 2 select (data-lp-calc-input="transactions");
  *      - value="1000" on the form's hidden field form_fields[lpc_transactions], which calculator.js

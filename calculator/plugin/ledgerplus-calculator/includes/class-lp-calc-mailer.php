@@ -258,7 +258,7 @@ foreach ( $quote['lines'] as $i => $line ) :
 <td class="lp-cellpad lp-total-cell" bgcolor="<?php echo self::NAVY; ?>" style="<?php echo self::s( 'padding:14px;background-color:' . self::NAVY . ';border-radius:12px 0 0 12px;' ); ?>">
 <div class="lp-total-label" style="<?php echo self::s( 'font-size:15px;line-height:21px;font-weight:bold;color:#ffffff;' ); ?>"><?php echo esc_html( LP_Calc_Pricing::TOTAL_LABEL ); ?></div>
 </td>
-<td class="lp-cellpad lp-total-cell" bgcolor="<?php echo self::NAVY; ?>" align="right" style="<?php echo self::s( 'padding:14px;background-color:' . self::NAVY . ';border-radius:0 12px 12px 0;text-align:right;white-space:nowrap;' ); ?>">
+<td class="lp-cellpad lp-total-cell" bgcolor="<?php echo self::NAVY; ?>" align="right" style="<?php echo self::s( 'padding:14px 14px 14px 8px;background-color:' . self::NAVY . ';border-radius:0 12px 12px 0;text-align:right;white-space:nowrap;' ); ?>">
 <div class="lp-total-amount" style="<?php echo self::s( 'font-size:20px;line-height:26px;font-weight:bold;color:#ffffff;' ); ?>"><?php echo esc_html( $total ); ?></div>
 </td>
 </tr>

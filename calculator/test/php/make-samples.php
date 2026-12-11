@@ -29,21 +29,23 @@ $cases = array(
 	'excel'    => array(
 		'raw'     => array( 'business' => 'Trading / Wholesale', 'transactions' => '1000', 'vat_status' => 'registered', 'ct_status' => 'not_registered', 'employees' => 'up_to_20', 'services' => 'accounting,vat,ct,payroll' ),
 		'contact' => array( 'name' => 'Test Customer', 'company' => 'Test Trading LLC', 'email' => 'test.customer@example.com', 'phone' => '+971 50 000 0000' ),
-		'expect'  => array( 'QUOTATION ESTIMATE', 'Reference LPQ-261127-4F2A9', 'Date 27 November 2026', 'PREPARED FOR', 'Test Customer', 'Test Trading LLC', 'test.customer@example.com', 'Trading / Wholesale', 'BUSINESS PROFILE', 'SELECTED SERVICES AND ANNUAL CHARGES', 'NOTES', 'QUOTATION ACCEPTANCE', 'Already registered', 'Not registered', 'Up to 20 employees', 'Accounting and bookkeeping', 'Annual service', 'VAT returns filing and compliance', 'Corporate Tax registration and filing', 'Payroll and WPS support', 'Estimated annual total (incl. 5% VAT)', 'AED 7,000', 'This is an indicative estimate based on the information you provided.', 'Any services outside the agreed scope will be quoted separately.', 'subject to confirmation and a final service agreement.', 'To proceed, reply to the email this quotation came with, or contact us on +971 50 342 0832.', 'For Ledger Plus', 'For the customer: name / signature / date', 'Ledger Plus UAE · DIFC, Dubai, United Arab Emirates · +971 50 342 0832 · info@ledgerplus.ae · ledgerplus.ae', 'Page 1 of 1' ),
+		'expect'  => array( 'QUOTATION ESTIMATE', 'Reference LPQ-261127-4F2A9', 'Date 27 November 2026', 'PREPARED FOR', 'Test Customer', 'Test Trading LLC', 'test.customer@example.com', 'Trading / Wholesale', 'BUSINESS PROFILE', 'SELECTED SERVICES AND ANNUAL CHARGES', 'NOTES', 'QUOTATION ACCEPTANCE', 'Annual transactions Up to 1,000', 'Already registered', 'Not registered', 'Up to 20 employees', 'Accounting and bookkeeping', 'Annual service', 'VAT returns filing and compliance', 'Corporate Tax filing', 'Annual Corporate Tax return', 'Payroll and WPS support', 'Estimated annual total (incl. 5% VAT)', 'AED 6,500', 'This is an indicative estimate based on the information you provided.', 'Any services outside the agreed scope will be quoted separately.', 'subject to confirmation and a final service agreement.', 'To proceed, reply to the email this quotation came with, or contact us on +971 50 342 0832.', 'For Ledger Plus', 'For the customer: name / signature / date', 'Ledger Plus UAE · DIFC, Dubai, United Arab Emirates · +971 50 342 0832 · info@ledgerplus.ae · ledgerplus.ae', 'Page 1 of 1' ),
+		'absent'  => array( 'Corporate Tax registration', 'registration and filing', 'Already registered for Corporate Tax' ),
 		'pages'   => 1,
-		'total'   => 7000,
+		'total'   => 6500,
 	),
 	'max'      => array(
 		'raw'     => array( 'business' => 'Other', 'business_other' => 'Yacht charter and marine services', 'transactions' => '50000', 'vat_status' => 'not_registered', 'ct_status' => 'not_registered', 'employees' => 'over_20', 'reports' => '4', 'services' => implode( ',', LP_Calc_Pricing::SERVICE_KEYS ) ),
 		'contact' => array( 'name' => 'Test Customer With A Rather Long Name', 'company' => 'Example Holdings International Trading and Contracting LLC (Branch)', 'email' => 'accounts.department@example-holdings-international.com', 'phone' => '+971 (4) 000-0000' ),
-		'expect'  => array( 'AED 37,000', 'Quarterly financial reports', '4 reports a year × AED 500', 'Includes VAT registration (AED 500)', 'Includes Corporate Tax registration', 'More than 20 employees', 'Expense management', 'Invoicing and payment tracking', 'UAE e-invoicing', '50,000 transactions a year (AED 500 per 1,000)', 'Dedicated account manager', 'Included', '25,000', 'Other (Yacht charter and marine', 'Page 1 of 2', 'Page 2 of 2', '(continued)' ),
+		'expect'  => array( 'AED 36,500', 'Quarterly financial reports', '4 reports a year × AED 500', 'Includes VAT registration (AED 500)', 'Corporate Tax filing', 'Annual Corporate Tax return', 'Annual transactions Up to 50,000', 'More than 20 employees', 'Expense management', 'Invoicing and payment tracking', 'UAE e-invoicing', 'Up to 50,000 transactions a year (AED 500 per 1,000)', 'Dedicated account manager', 'Included', '25,000', 'Other (Yacht charter and marine', 'Page 1 of 2', 'Page 2 of 2', '(continued)' ),
+		'absent'  => array( 'Corporate Tax registration', 'registration and filing' ),
 		'pages'   => 2,
-		'total'   => 37000,
+		'total'   => 36500,
 	),
 	'nonlatin' => array(
 		'raw'     => array( 'business' => 'Other', 'business_other' => 'تجارة عامة', 'transactions' => '10000', 'vat_status' => 'not_registered', 'ct_status' => 'registered', 'services' => 'accounting,einvoicing,account_manager' ),
 		'contact' => array( 'name' => 'محمد الاختبار', 'company' => 'شركة الاختبار ذ.م.م', 'email' => 'test@example.com', 'phone' => '+971 50 000 0000' ),
-		'expect'  => array( 'Name —', 'Company —', 'Business activity Other', 'test@example.com', 'AED 7,000', '10,000 transactions a year (AED 500 per 1,000)', 'Page 1 of 1' ),
+		'expect'  => array( 'Name —', 'Company —', 'Business activity Other', 'test@example.com', 'AED 7,000', 'Up to 10,000 transactions a year (AED 500 per 1,000)', 'Page 1 of 1' ),
 		'absent'  => array( '?' ),
 		'pages'   => 1,
 		'total'   => 7000,
@@ -52,10 +54,10 @@ $cases = array(
 	'six'      => array(
 		'raw'     => array( 'business' => 'Trading / Wholesale', 'transactions' => '10000', 'vat_status' => 'registered', 'ct_status' => 'not_registered', 'employees' => 'over_20', 'reports' => '2', 'services' => 'accounting,reports,vat,ct,payroll,einvoicing' ),
 		'contact' => array( 'name' => 'Test Customer', 'company' => 'Test Trading LLC', 'email' => 'test.customer@example.com', 'phone' => '501234567' ),
-		'expect'  => array( 'AED 14,000', 'NOTES', 'QUOTATION ACCEPTANCE', 'For the customer: name / signature / date', 'Page 1 of 1' ),
+		'expect'  => array( 'AED 13,500', 'Corporate Tax filing', 'Annual Corporate Tax return', 'NOTES', 'QUOTATION ACCEPTANCE', 'For the customer: name / signature / date', 'Page 1 of 1' ),
 		'absent'  => array( '(continued)' ),
 		'pages'   => 1,
-		'total'   => 14000,
+		'total'   => 13500,
 	),
 	// Mixed-script names: the Arabic part is dropped with the punctuation between its letters.
 	'mixed'    => array(

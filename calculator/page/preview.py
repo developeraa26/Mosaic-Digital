@@ -10,7 +10,8 @@ Writes, under calculator/page/out/: preview-placeholder.html, preview-real.html,
 Screenshots, under calculator/test/out/:
   page-hero-<w>.png          hero + an empty card placeholder (1440, 1024, 768, 390, 360)
   page-hero-real-<w>.png     hero + the real calculator template rendered by PHP (static, no JS)
-  page-team-email-<w>.png    the team email (email_content) with sample values (640, 375)
+  page-team-email-<w>.png    the team email (email_content) with sample contact values and the Excel example
+                             priced by the real plugin (LP_Calc_Pricing::summary_text()) (640, 375)
 The live site's CSS, DM Sans files and header come from calculator/test/ui/fixtures/site (copies of
 ledgerplus.ae). If a "faithful" capture directory is passed (or the session default exists), its
 head-inline.html (the live <head> inline styles) is added too.
@@ -222,17 +223,38 @@ def real_card():
     return php.stdout
 
 
+# The Excel example, priced by the real plugin: the same quote_total and quote_summary the server writes
+# into the form for the team email (LP_Calc_Pricing::money() and summary_text()).
+QUOTE_PHP = r"""
+require $argv[1] . '/test/php/stubs-wp.php';
+require $argv[1] . '/plugin/ledgerplus-calculator/includes/class-lp-calc-pricing.php';
+$n = LP_Calc_Pricing::normalize( array( 'business' => 'Trading / Wholesale', 'transactions' => '1000', 'vat_status' => 'registered',
+	'ct_status' => 'not_registered', 'employees' => 'up_to_20', 'services' => 'accounting,vat,ct,payroll' ) );
+$q = LP_Calc_Pricing::compute( $n['selection'] );
+echo json_encode( array( 'errors' => $n['errors'], 'total' => LP_Calc_Pricing::money( $q['total'] ),
+	'summary' => LP_Calc_Pricing::summary_text( $n['selection'], $q, $argv[2] ) ) );
+"""
+
+
+def sample_quote(ref):
+    php = subprocess.run(["php", "-r", QUOTE_PHP, CALC, ref], capture_output=True, text=True, timeout=60)
+    q = json.loads(php.stdout) if php.returncode == 0 else None
+    # The team email preview must show the plugin's current wording and figures (1.2.0: "Up to", Corporate Tax filing).
+    if not q or q["errors"] or q["total"] != "AED 6,500" or "\n- Corporate Tax filing: AED 1,500\n" not in q["summary"] \
+            or "\nAnnual transactions: Up to 1,000\n" not in q["summary"] or "registration and filing" in q["summary"]:
+        sys.stderr.write("team email sample: unexpected quote from LP_Calc_Pricing: %s %s\n" % (php.stdout[-600:], php.stderr[-400:]))
+        sys.exit(1)
+    return q
+
+
 def team_email():
     form = [e for t in DATA for e in walk(t) if e.get("widgetType") == "form"][0]["settings"]
+    quote = sample_quote("LPQ-261127-4F2A9")
     sample = {  # test data only
         "name": "Test Customer", "company": "Test Trading LLC", "email": "test.customer@example.com", "phone": "+971 50 000 0000",
         "message": "We also need help moving our books from Excel.\nPlease call after 2pm.", "quote_ref": "LPQ-261127-4F2A9",
-        "quote_total": "AED 7,000",
-        "quote_summary": ("Quote LPQ-261127-4F2A9\nBusiness: Trading / Wholesale\nAnnual transactions: 1,000 transactions a year\n"
-                          "VAT: Already registered\nCorporate Tax: Not registered\nEmployees: Up to 20 employees\n\nServices:\n"
-                          "- Accounting and bookkeeping: AED 2,000\n- VAT returns filing and compliance: AED 2,000\n"
-                          "- Corporate Tax registration and filing: AED 2,000\n- Payroll and WPS support: AED 1,000\n\n"
-                          "Estimated annual total (incl. 5% VAT): AED 7,000"),
+        "quote_total": quote["total"],
+        "quote_summary": quote["summary"],
         "field_page_title": "Build Your Package", "page_url": "https://ledgerplus.ae/package-calculator/?utm_source=google&utm_medium=cpc",
         "lead_source": "Website", "field_lead_form": "Ledgerplus Package Calculator", "utm_source": "google", "utm_medium": "cpc",
         "utm_campaign": "", "utm_term": "", "utm_keyword": "",
@@ -288,6 +310,12 @@ def main():
         css = '<link rel="stylesheet" href="file://%s">' % os.path.join(CALC, "plugin", "ledgerplus-calculator", "assets", "calculator.css")
         open(files["real"], "w").write(page(card, "", "Build Your Package (real template)").replace("</head>", css + "</head>", 1))
     em, subj = team_email()
+    # The preview shows the plugin's wording (previews/team-email-640.png is copied from it).
+    for want, ok in (("- Corporate Tax filing: AED 1,500", True), ("Annual transactions: Up to 1,000", True),
+                     ("AED 6,500 a year", True), ("registration and filing", False), ("AED 7,000", False)):
+        if (want in em) != ok:
+            sys.stderr.write("team email preview: %r %s\n" % (want, "missing" if ok else "present"))
+            sys.exit(1)
     files["email"] = os.path.join(OUT, "team-email.html")
     open(files["email"], "w").write(em)
     print("team email subject:", subj)

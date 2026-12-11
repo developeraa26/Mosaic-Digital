@@ -8,7 +8,7 @@
  * ct_status, employees, reports, services (comma-separated keys or an array).
  *
  * Output (stdout): a JSON array, one entry per input, in the same order:
- *   { "total": 7000, "lines": [ { "key", "label", "detail", "amount" } ], "errors": {} }
+ *   { "total": 6500, "lines": [ { "key", "label", "detail", "amount" } ], "errors": {} }
  *
  * Usage: php compute-cli.php selections.json > totals.json
  *        echo '[{"business":"Retail",...}]' | php compute-cli.php

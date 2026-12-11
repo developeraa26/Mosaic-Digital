@@ -10,7 +10,7 @@ A draft page on ledgerplus.ae where a visitor builds a service package and then 
 2. notifies the team by email (Elementor "email" action, to info@ledgerplus.ae);
 3. emails the **client** a branded HTML email with a **PDF quotation attached**. This is done by our new plugin.
 
-There is no PDF download on the page. After a successful submit, the page shows the confirmation and the server-calculated breakdown: this is the first time a price appears.
+There is no PDF download on the page. After a successful submit, the page shows the confirmation and the server-calculated total: this is the first time a price appears. Since 1.2.0 (the client's request of 11 Dec 2026: "Price breakdown is appearing Only total cost should appear rest should be blur.") the per-service breakdown under the total is blurred, and the server sends the page no per-service amount; the PDF quotation and the client email carry the full breakdown.
 
 ## Inputs (read them)
 
@@ -24,7 +24,7 @@ There is no PDF download on the page. After a successful submit, the page shows 
 | `accounting` | Accounting and bookkeeping | 2,000 |
 | `reports` | Quarterly financial reports | 500 × reports per year (1-4) |
 | `vat` | VAT returns filing and compliance | 2,000, +500 if VAT status is `not_registered` (VAT registration included) |
-| `ct` | Corporate Tax registration and filing | 1,500 if CT status is `registered`, 2,000 if `not_registered` |
+| `ct` | Corporate Tax filing | 1,500, whatever the CT status (1.2.0: filing only; the status is still asked and reported, but changes no price) |
 | `payroll` | Payroll and WPS support | 1,000, +1,000 if employees is `over_20` |
 | `expense` | Expense management | 500 |
 | `invoicing` | Invoicing and payment tracking | 1,000 |
@@ -34,15 +34,15 @@ There is no PDF download on the page. After a successful submit, the page shows 
 - Service order everywhere (UI, quote lines, PDF, email) is the table order.
 - Transaction volume affects only `einvoicing`.
 - Total = sum of the selected lines. No VAT line. Label it "Estimated annual total (incl. 5% VAT)".
-- Money format: `AED 7,000` (no decimals).
-- Excel default example: `accounting` + `vat` (registered) + `ct` (not registered) + `payroll` (up to 20). The total is **AED 7,000**. Use this as a test case.
+- Money format: `AED 6,500` (no decimals).
+- Excel default example: `accounting` + `vat` (registered) + `ct` (not registered) + `payroll` (up to 20). The total is **AED 6,500** since 1.2.0 (the workbook's AED 7,000 had Corporate Tax registration and filing at 2,000). Use this as a test case.
 
 ### Selection values (whitelists, enforced on the server)
 
 - `business`, exactly one of: `Trading / Wholesale`, `Retail`, `Restaurant / Hospitality`, `E-commerce`, `Construction / Contracting`, `Real Estate`, `Professional Services`, `Other`.
   - With `Other`, `business_other` is required: 1-80 characters, plain text.
-- `transactions`: one of 1000, 2000, 3000, 4000, 5000, 10000, 20000, 30000, 40000, 50000. The UI labels them "1,000 transactions a year" and so on. The default is 1000.
-- `vat_status`, `ct_status`: `registered` ("Already registered") or `not_registered` ("Not registered"). Both are asked in step 3 and are always required.
+- `transactions`: one of 1000, 2000, 3000, 4000, 5000, 10000, 20000, 30000, 40000, 50000. Since 1.2.0 the UI labels them "Up to 1,000 transactions a year" and so on (`LP_Calc_Pricing::transactions_label()`); the values and the pricing are unchanged. The default is 1000.
+- `vat_status`, `ct_status`: `registered` ("Already registered") or `not_registered` ("Not registered"). Both are asked in step 3 and are always required. `ct_status` changes no price (1.2.0); it still reaches the summary, Zoho, the team email and the PDF details.
 - `employees`: `up_to_20` ("Up to 20 employees") or `over_20` ("More than 20 employees"). Required only when `payroll` is selected; the default is `up_to_20`.
 - `reports`: 1-4, required only when `reports` is selected; the default is 4.
 - `services`: a non-empty subset of the nine keys, sent as a comma-separated string.
@@ -53,7 +53,7 @@ There is no PDF download on the page. After a successful submit, the page shows 
 - Main file: `ledgerplus-calculator.php`.
 - Header:
   - Plugin Name: Ledger Plus Package Calculator
-  - Version: 1.1.0
+  - Version: 1.2.0
   - Requires at least: 6.0
   - Requires PHP: 7.4
   - Text Domain: ledgerplus-calculator
@@ -107,8 +107,7 @@ There is no PDF download on the page. After a successful submit, the page shows 
       'report_each' => 500,
       'vat' => 2000,
       'vat_registration' => 500,
-      'ct_registered' => 1500,
-      'ct_not_registered' => 2000,
+      'ct' => 1500,
       'payroll' => 1000,
       'payroll_over_20' => 1000,
       'expense' => 500,
@@ -118,7 +117,8 @@ There is no PDF download on the page. After a successful submit, the page shows 
     ],
   ]
   ```
-  - `hint` is short price text, for example "AED 2,000 a year", "AED 500 per report", "From AED 1,500 a year", "AED 500 per 1,000 transactions" or "Included". Since 1.1.0 the page does not show it; it stays in `config()` for filters.
+  - `hint` is short price text, for example "AED 2,000 a year", "AED 500 per report", "From AED 2,000 a year", "AED 500 per 1,000 transactions" or "Included". Since 1.1.0 the page does not show it; it stays in `config()` for filters.
+  - *1.2.0:* one Corporate Tax key, `ct`, replaces `ct_registered` and `ct_not_registered`. A filter written for 1.1.0 keeps working: `config()` gives the filter `ct_registered` and `ct_not_registered` too, both set to `ct`, so a filter that reads or adjusts them (`+= 200`) finds them; when the filter leaves `ct` unchanged, a `ct_registered` it sets or adjusts becomes the filing price. `ct_not_registered` is not used. The filtered `prices` never contain the old keys.
   - Each service also has a `description` with no price ("One point of contact for your account.").
   - The whole array is filterable with `lp_calc_config`. Prices come only from `prices`. The server, the PDF and the emails use them; the page never gets them.
 - `LP_Calc_Pricing::browser_config(): array` is the part of the filtered `config()` the page gets:
@@ -136,9 +136,9 @@ There is no PDF download on the page. After a successful submit, the page shows 
   - "Annual service" (accounting, expense, invoicing);
   - "4 reports a year" / "1 report a year";
   - "Includes VAT registration" or "Already VAT registered";
-  - "Includes Corporate Tax registration" or "Already registered for Corporate Tax";
+  - "Annual Corporate Tax return" (whatever the CT status);
   - "Up to 20 employees" or "More than 20 employees";
-  - "10,000 transactions a year";
+  - "Up to 10,000 transactions a year";
   - "One point of contact" (account manager).
   - calculator.js `packageLines()` returns the same lines.
 - `LP_Calc_Pricing::normalize(array $raw): array{selection, errors}` validates and normalizes the raw strings against the whitelists. Inputs that don't apply are set to their defaults, never trusted. Each error is a short message a visitor can read.
@@ -156,26 +156,27 @@ There is no PDF download on the page. After a successful submit, the page shows 
   - "Annual service"
   - "4 reports a year × AED 500"
   - "Includes VAT registration (AED 500)" or "Already VAT registered"
-  - "Includes Corporate Tax registration" or "Already registered for Corporate Tax"
+  - "Annual Corporate Tax return" (the label is "Corporate Tax filing"; no registration wording)
   - "Up to 20 employees" or "More than 20 employees"
-  - "10,000 transactions a year (AED 500 per 1,000)"
+  - "Up to 10,000 transactions a year (AED 500 per 1,000)"
   - "Included" (for the account manager)
-- `LP_Calc_Pricing::money(int): string` returns `AED 7,000`.
+- `LP_Calc_Pricing::money(int): string` returns `AED 6,500`.
 - `LP_Calc_Pricing::summary_text(array $selection, array $quote, string $ref): string` returns plain multi-line text for Zoho and the team email:
   ```
   Quote LPQ-261127-4F2A9
   Business: …
-  Annual transactions: …
+  Annual transactions: Up to 1,000
   VAT: …
-  Corporate Tax: …
+  Corporate Tax: Already registered / Not registered
   Employees: … (only if payroll)
   Reports a year: … (only if reports)
 
   Services:
   - Accounting and bookkeeping: AED 2,000
+  - Corporate Tax filing: AED 1,500
   …
 
-  Estimated annual total (incl. 5% VAT): AED 7,000
+  Estimated annual total (incl. 5% VAT): AED 6,500
   ```
 
 ### Elementor Pro integration (`LP_Calc_Elementor`)
@@ -216,7 +217,7 @@ Behaviour:
    - Recompute the quote on the server and make a ref with the format `LPQ-YYMMDD-XXXXX` (UTC date plus 5 uppercase hex characters from `random_bytes`). A ref the visitor posts is never used.
    - Overwrite these field values with `update_field`:
      - `quote_ref`;
-     - `quote_total` (for example `AED 7,000`);
+     - `quote_total` (for example `AED 6,500`);
      - `quote_summary` (`summary_text`);
      - `field_lead_form`, forced to `Ledgerplus Package Calculator`;
      - `lead_source`, forced to `Website`;
@@ -227,12 +228,12 @@ Behaviour:
 5. **`elementor_pro/forms/new_record`** (priority 20):
    - If neither hook above priced the record, price it now with a new server ref and write the fields into the record. The actions have run without the figures by then, so log `[lp-calc] quote fields written after the form actions for <ref>; ...`.
    - Build the PDF and email the client. Wrap everything in try/catch: a failure must never break the response.
-   - Call `$ajax_handler->add_response_data('lp_quote', [...])` with:
+   - Call `$ajax_handler->add_response_data('lp_quote', [...])` (`LP_Calc_Elementor::response_data()`) with:
      ```
      [
        'ref',
        'lines' => [
-         ['key', 'label', 'detail', 'amount' => 'AED …'],
+         ['key', 'label', 'detail'],
          ...
        ],
        'total' => 'AED …',
@@ -240,7 +241,8 @@ Behaviour:
        'email_sent' => bool,
      ]
      ```
-   - *1.1.0 review:* when a form action failed (Elementor answers "Something went wrong. Please try again, or email info@ledgerplus.ae.") and the client email was not sent, `lines` is empty and `total` is '': the page shows that error, so the response carries no figures either. With the client emailed, the figures stay and the page shows the result (a retry would send a second lead and email).
+   - *1.2.0:* the total is the only amount in the response. Each line has the quote line's `key` and `label` and the `package_lines()` detail of that service (for example "Up to 10,000 transactions a year"), never the priced quote detail and never an amount or "AED"; a detail that would state a price is sent empty. The page blurs these rows with placeholder amounts.
+   - *1.1.0 review:* when a form action failed (Elementor answers "Something went wrong. Please try again, or email info@ledgerplus.ae.") and the client email was not sent, `lines` is empty and `total` is '': the page shows that error, so the response carries no figures either. With the client emailed, the total and the lines stay and the page shows the result (a retry would send a second lead and email).
    - Delete the temporary PDF file afterwards.
    - Log failures with `error_log('[lp-calc] …')` with no personal data.
 
@@ -264,7 +266,7 @@ Behaviour:
 **Layout (A4, 40pt margins, brand colours):**
 1. Header: logo left (about 130pt wide). Right-aligned: "QUOTATION ESTIMATE", the ref and the date (`j F Y`, site timezone). Then a 2pt blue rule.
 2. "Prepared for": a two-column block with name, company, email, phone and business activity (with the Other text if given).
-3. "Business profile": annual transactions, VAT status, CT status, plus employees and reports when relevant.
+3. "Business profile": annual transactions ("Up to 1,000"), VAT status, CT status, plus employees and reports when relevant.
 4. "Selected services and annual charges": a table with columns Service (label, with the detail as a smaller grey line underneath) and Annual fee (AED), right-aligned. Light zebra rows.
 5. Total bar: navy fill, white text, "Estimated annual total (incl. 5% VAT)" and the amount.
 6. "Notes", in small grey text:
@@ -297,7 +299,7 @@ The file name is `Ledger-Plus-Quotation-<ref>.pdf`.
 
 - Enqueues `assets/calculator.css` and `assets/calculator.js` (version `LP_CALC_VERSION`, footer, dependency `jquery`).
 - Outputs `templates/calculator.php` with `$config = LP_Calc_Pricing::browser_config()` (no prices), printed as `<script type="application/json" id="lp-calc-config">` using `wp_json_encode`.
-- The output has no amount: no price, no "AED", no total, in the markup, the attributes or the config JSON. Transaction counts ("1,000 transactions a year", option value `1000`) are not prices.
+- The output has no amount: no price, no "AED", no total, in the markup, the attributes or the config JSON. Transaction counts ("Up to 1,000 transactions a year", option value `1000`) are not prices.
 - Passes `$is_editor = current_user_can('edit_posts')`, so the missing-form notice is shown only to editors.
 
 ## Frontend: markup, JS, CSS
@@ -308,9 +310,14 @@ The file name is `Ledger-Plus-Quotation-<ref>.pdf`.
   - **Rail:** steps 1-5 and a "Need a hand?" help box (phone and email), sticky together beside the card on desktop. No estimate box. When the card scrolls into view, its top goes 16px below a fixed or sticky site header and never above the rail's sticky top (`--lp-sticky-top`, 104px); calculator.js sets `--lp-sticky-top` to that same offset, so the steps card and the main card stay level.
   - **Main card:** kicker, "STEP 0n / 05", progress bar, step panels and Back/Continue actions.
 - **Step 1, Business:** radio cards for the 8 types. "Other" reveals a required text input.
-- **Step 2, Volumes:** an "Annual transactions" select. Hint: "We use this to price your UAE e-invoicing."
-- **Step 3, Tax status:** VAT registered? Yes/No. Corporate Tax registered? Yes/No. Map Yes to `registered` and No to `not_registered`.
-- **Step 4, Services:** "Select one or more services." Nine checkbox cards, each with label and description; no price hint.
+- **Step 2, Volumes** (1.2.0 wording):
+  - Intro: "Choose the option that covers the sales and purchase transactions your business processes each year."
+  - An "Annual transactions" select with "Up to 1,000 transactions a year" … "Up to 50,000 transactions a year" (values 1000 … 50000).
+  - Hint: "We use this to price your UAE e-invoicing."
+  - Note: "Not sure? Choose the option that covers your volume. Our team confirms the details with you before anything is final."
+  - The closed select shows each option in full down to 320 px: on phones its padding tightens (420 px and narrower, then 369 px), and its font goes from 16px to 15px at 354 px and to 14px at 334 px.
+- **Step 3, Tax status:** intro "Your registration status helps our team set up your VAT and Corporate Tax services." VAT registered? Yes/No. Corporate Tax registered? Yes/No. Both required. Map Yes to `registered` and No to `not_registered`. The Corporate Tax answer changes no price (1.2.0).
+- **Step 4, Services:** "Select one or more services." Nine checkbox cards, each with label and description; no price hint. Corporate Tax: "Corporate Tax filing", "Your annual Corporate Tax return, filed for you." (1.2.0).
   - Ticking `payroll` reveals the employees choice.
   - Ticking `reports` reveals a reports-per-year select (1-4, default 4).
   - At least one service is required.
@@ -326,8 +333,9 @@ The file name is `Ledger-Plus-Quotation-<ref>.pdf`.
 - **Hidden fields:** before submit and on every change, write `form_fields[lpc_version]=1` and all the `lpc_*` values, by `name` inside the moved form. Use the raw values: services as a comma list of keys, statuses as `registered` / `not_registered`, `employees` and `reports`. The figure fields `quote_ref`, `quote_total` and `quote_summary` are sent empty; the server writes them.
 - **Success:**
   - Listen for `submit_success` on the form (jQuery event, with `response.data`; our data is at `.data.lp_quote`). As a fallback, use `jQuery(document).ajaxComplete` for `action=elementor_pro_forms_send_form` responses.
-  - Replace the step-5 content with a result panel: "Thank you, {first name}. Your quotation {ref} is on its way to {email}." (with the "could not email your quotation just now" wording when `email_sent` is false). Then "Your quotation {ref}", the **server** total (navy, above the lines) and the server lines, "What happens next" and a "Start again" button. The heading gets the focus and the card scrolls into view; on a 390 x 844 phone the total is above the fold.
-  - `email_sent` false (for example past the 30-an-hour cap): the price still shows, with that wording.
+  - Replace the step-5 content with a result panel: "Thank you, {first name}. Your quotation {ref} is on its way to {email}." (with the "could not email your quotation just now" wording when `email_sent` is false). Then "Your quotation {ref}", the **server** total (navy, clear), the blurred breakdown, "What happens next" and a "Start again" button. The heading gets the focus and the card scrolls into view; on a 390 x 844 phone the total is above the fold.
+  - *1.2.0, the blurred breakdown:* one row per server line with its label, its detail and the placeholder amount "AED 0,000" (the total's currency code, then "0,000"; never an amount from the response, even if a server sent one). The rows have `filter: blur(5px)` (and `-webkit-filter`), `user-select: none`, `pointer-events: none` and `aria-hidden="true"`, inside their own wrapper with `overflow: hidden` (the caption is outside that wrapper, so its shadow is not cut). A clear, centred caption sits over the top of the rows, right under the total (from three rows), or under them (one or two), and is what screen readers read: "Your full price breakdown is in the PDF quotation we've emailed to {email}." or, when `email_sent` is false, "A Ledger Plus advisor will send you the full price breakdown." Un-blurring the page shows no real per-service price. On 390 x 844 and 360 x 780 phones the whole caption shows with the total, without scrolling, however many services there are; on a 375 x 667 phone it starts in view.
+  - `email_sent` false (for example past the 30-an-hour cap): the total still shows, with that wording and the advisor caption.
   - `lp_quote` missing or without lines: no figures. "We have received your request. A Ledger Plus advisor will email your quotation to {email} shortly." (with the ref after "request" when `lp_quote` has one), the "Your package" list, and the header "REQUEST RECEIVED".
   - A failed response (`success` false): the result shows only if `lp_quote.email_sent` is true (a later action failed after the client was emailed). Otherwise the page shows Elementor's error and no figures.
   - "Start again" empties the result, resets the choices, rebuilds the package list and goes to step 1, with no amount anywhere.
@@ -413,21 +421,23 @@ The builder is `/home/user/Mosaic-Digital/calculator/page/build_page.py`. It wri
 
 Everything lives under `/home/user/Mosaic-Digital/calculator/test/`. It is runnable with `bash calculator/test/run-all.sh` and exits non-zero on failure.
 - **PHP:** stubbed WordPress functions (in the style of `shop/plugin/test/stubs-wp.php`) and fake Elementor `Form_Record` and `Ajax_Handler` classes that follow the real API above. Cover:
-  - pricing for every rule, the Excel example (7,000) and the maximum (all services, over 20 employees, 4 reports, not registered, 50,000 transactions);
+  - pricing for every rule, the Excel example (6,500) and the maximum (all services, over 20 employees, 4 reports, not registered, 50,000 transactions: 36,500), Corporate Tax at 1,500 for both answers and the 1.1.0 `ct_registered` filter key, set or adjusted (`+= 200`, with no PHP warning);
   - normalize rejections;
   - the validation hook;
   - the rate limit;
   - `actions_before` overwriting the fields;
-  - `browser_config()` without prices, `config()` unchanged, and the shortcode output without amounts;
+  - `browser_config()` without prices, `config()` unchanged, and the shortcode output without amounts; with a price in every service description, each card shows the plugin's own description (the template's fallback copy equals `config()`);
   - the quote fields on every server path when the page sends them empty: normal, without `actions_before`, without the process hook, and without both (`state_from_record`);
   - the second pass (`actions_before` after `process`) reusing the record's quote, also for an "Other" activity with double-encoded entities;
-  - `new_record` producing response data, a captured `wp_mail` call with the PDF attachment, and temp-file cleanup;
+  - `new_record` producing response data (the total as its only amount), a captured `wp_mail` call with the PDF attachment, and temp-file cleanup;
   - a failed form action: `lp_quote` keeps the figures only when the client was emailed;
   - other forms left untouched.
 - **PDF:** generate sample PDFs (short, maximum, non-Latin name). `pdftotext` must show the expected strings, and `pdftoppm -r 110` PNGs are saved under `calculator/test/out/` for visual review.
 - **No prices** (replaces the 1.0.0 JS pricing parity): the real shortcode output, its config JSON, the form and the assets carry no amount (search for "AED" in any spelling and every price of `default_prices()` as `1,234` and `1234`; the only allowance is transaction counts: their labels, `value="N"` on the step 2 options and the hidden `lpc_transactions` field, and the config's `"value":N`), also with an `lp_calc_config` filter that adds prices and one that writes them into every label and description. For every selection, calculator.js `packageLines()` equals `package_lines()` and lists the services of the server quote in the same order.
 - **UI:** a Playwright harness page that renders the real template through PHP CLI with stubs, plus markup that copies a real Elementor Pro form (use the live hero form markup in `/tmp/claude-0/-home-user-Mosaic-Digital/11279077-d7c0-513e-8725-04117a99ad61/scratchpad/faithful/body-to-hero.html` as the structural reference) and jQuery (`npm i jquery` inside `calculator/test`).
-  - Drive all steps, validation errors, hidden-field values and a simulated `submit_success` with `lp_quote`.
+  - Drive all steps, validation errors, hidden-field values and a simulated `submit_success` with `lp_quote` (from the real `response_data()`).
+  - On the result: the total clear, the rows blurred, `aria-hidden` and with placeholders, the caption for `email_sent` true and false, and no real per-service amount anywhere in the result DOM outside the total element, also when a server sends line amounts. The caption sits near the top of the rows, nothing between it and its card clips it, and with nine services it shows with the total on 390 x 844 and 360 x 780 phones.
+  - Step 2: every option fits in the closed select at every width from 320 to 440 px.
   - At every width, scan the visible text and the whole DOM (attributes, the config script) for amounts on steps 1-5, after errors, a failed submission, in the editor, without JavaScript and after "Start again".
   - Screenshots at 1440, 1280, 1024, 850, 768, 560, 390, 375, 360 and 320 widths under `calculator/test/out/`.
   - For realism, the site's real CSS is in `/tmp/claude-0/-home-user-Mosaic-Digital/11279077-d7c0-513e-8725-04117a99ad61/scratchpad/faithful/css/` (Elementor frontend, kit, Hello reset, header). DM Sans woff2 files are in `/tmp/claude-0/-home-user-Mosaic-Digital/11279077-d7c0-513e-8725-04117a99ad61/scratchpad/vendor/dm/package/files/`.

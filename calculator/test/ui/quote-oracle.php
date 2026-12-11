@@ -5,7 +5,9 @@
  * {"mode":"prices"}            default_prices() and the transaction counts (for test/ui/amounts.js)
  * {"mode":"package"}           every selection that changes the quote or the package list, with the
  *                              server's quote line keys and its "Your package" lines (package_lines())
- * {"mode":"quote","fields":{}} what the plugin would add to the Elementor response (lp_quote)
+ * {"mode":"quote","fields":{}} what the plugin would add to the Elementor response (lp_quote, from the real
+ *                              LP_Calc_Elementor::response_data()), and, for the tests only, the real
+ *                              per-service amounts under "real" (never sent to the page)
  */
 require_once __DIR__ . '/config-source.php';
 
@@ -86,19 +88,22 @@ if ( 'quote' === $req['mode'] ) {
 		exit( 0 );
 	}
 	$q = LP_Calc_Pricing::compute( $sel );
+	require_once lp_calc_ui_plugin_dir() . '/includes/class-lp-calc-elementor.php';
+	$data = array(
+		'ref'       => 'LPQ-261127-4F2A9',
+		'quote'     => $q,
+		'selection' => $sel,
+		'contact'   => array( 'email' => isset( $f['email'] ) ? $f['email'] : '' ),
+	);
 	echo json_encode(
 		array(
 			'success'   => true,
 			'selection' => $sel,
-			'lp_quote'  => array(
-				'ref'        => 'LPQ-261127-4F2A9',
-				'lines'      => array_map( static function ( $l ) {
-					return array( 'key' => $l['key'], 'label' => $l['label'], 'detail' => $l['detail'], 'amount' => LP_Calc_Pricing::line_amount_text( $l ) );
-				}, $q['lines'] ),
-				'total'      => LP_Calc_Pricing::money( $q['total'] ),
-				'email'      => isset( $f['email'] ) ? $f['email'] : '',
-				'email_sent' => true,
-			),
+			'lp_quote'  => LP_Calc_Elementor::response_data( $data, true ),
+			// Test-only: what the page must never show (the harness does not send it).
+			'real'      => array_map( static function ( $l ) {
+				return array( 'key' => $l['key'], 'amount' => (int) $l['amount'], 'text' => LP_Calc_Pricing::line_amount_text( $l ) );
+			}, $q['lines'] ),
 		),
 		JSON_UNESCAPED_UNICODE
 	);

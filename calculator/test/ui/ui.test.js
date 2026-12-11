@@ -7,6 +7,8 @@
  * Since 1.1.0 the page shows no amount before a successful submission: every state of steps 1-5 is
  * scanned (visible text and the whole calculator DOM: attributes, the config script, the moved form)
  * with test/ui/amounts.js. The price shows only on the result screen, from the server's lp_quote.
+ * Since 1.2.0 that is the total only: the service rows under it are blurred, with placeholder
+ * amounts, and the result DOM holds no real per-service amount (breakdown() and checkBreakdown()).
  *
  * Exits non-zero when any check fails.
  */
@@ -395,6 +397,143 @@ async function inView(page, selector) {
 	}, selector || null);
 }
 
+/* ---------------- the result screen: total clear, breakdown blurred ---------------- */
+
+const PLACEHOLDER = 'AED 0,000';
+const EMAILED = function (email) {
+	return 'Your full price breakdown is in the PDF quotation we\'ve emailed to ' + email + '.';
+};
+const ADVISOR = 'A Ledger Plus advisor will send you the full price breakdown.';
+
+function fmtN(n) {
+	return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** The result screen's total and blurred service rows, as the browser renders them. */
+async function breakdown(page) {
+	return page.evaluate(function () {
+		const box = document.querySelector('[data-lp-calc-result]');
+		const amount = box.querySelector('.lp-calc__summary-total-amount');
+		const wrap = box.querySelector('.lp-calc__breakdown');
+		const ul = box.querySelector('.lp-calc__breakdown > .lp-calc__breakdown-rows > .lp-calc__lines--blurred');
+		const clip = ul ? ul.parentElement : null;
+		const note = box.querySelector('.lp-calc__breakdown > .lp-calc__breakdown-note');
+		const summary = box.querySelector('.lp-calc__summary--result');
+		// Elements between the caption and its card (the card included) that clip: they would cut its shadow.
+		const clippers = function (el) {
+			const out = [];
+			for (let e = el ? el.parentElement : null; e && summary && summary.contains(e); e = e.parentElement) {
+				const cs = getComputedStyle(e);
+				if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible' || cs.clipPath !== 'none') {
+					out.push(String(e.className) + ': overflow ' + cs.overflow + ', clip-path ' + cs.clipPath);
+				}
+			}
+			return out;
+		};
+		const filters = function (el) {
+			const out = [];
+			for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+				const f = getComputedStyle(e).filter;
+				if (f && f !== 'none') {
+					out.push(String(e.className) + ': ' + f);
+				}
+			}
+			return out;
+		};
+		const rect = function (el) {
+			if (!el) {
+				return null;
+			}
+			const r = el.getBoundingClientRect();
+			return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width, height: r.height };
+		};
+		const clone = box.cloneNode(true);
+		const cloneAmount = clone.querySelector('.lp-calc__summary-total-amount');
+		if (cloneAmount) {
+			cloneAmount.textContent = '';
+		}
+		const cs = ul ? getComputedStyle(ul) : null;
+		return {
+			total: amount ? amount.textContent : null,
+			totalFilters: amount ? filters(amount) : null,
+			ulFilter: cs ? cs.filter : null,
+			ulUserSelect: cs ? cs.userSelect : null,
+			ulPointer: cs ? cs.pointerEvents : null,
+			ulHidden: ul ? ul.getAttribute('aria-hidden') : null,
+			wrapOverflow: clip ? getComputedStyle(clip).overflow : null,
+			noteClippers: note ? clippers(note) : null,
+			note: note ? note.textContent.replace(/\s+/g, ' ').trim() : null,
+			noteFilters: note ? filters(note) : null,
+			noteHidden: note ? !!note.closest('[aria-hidden="true"]') : null,
+			rows: ul ? Array.prototype.map.call(ul.children, function (li) {
+				const d = li.querySelector('.lp-calc__line-detail');
+				const a = li.querySelector('.lp-calc__line-amount');
+				return [li.querySelector('.lp-calc__line-label').textContent, d ? d.textContent : '', a ? a.textContent : null];
+			}) : [],
+			outsideTotalHtml: clone.outerHTML,
+			outsideTotalText: clone.textContent,
+			geo: { wrap: rect(wrap), clip: rect(clip), ul: rect(ul), note: rect(note), summary: rect(summary), total: rect(box.querySelector('.lp-calc__summary-total')), vh: window.innerHeight }
+		};
+	});
+}
+
+/**
+ * The result screen after a successful submission: the total clear; one blurred row per service
+ * (label, the "Your package" detail, the placeholder amount), aria-hidden, not selectable; the
+ * caption clear and read out; and no real amount anywhere in the result outside the total element:
+ * no default price, no line amount of this quote (real: the oracle's test-only list), no "Included",
+ * and the total's digits only inside the total.
+ * exp: {total, rows: [[label, detail]], note, real: [{amount, text}]}
+ */
+async function checkBreakdown(page, label, exp) {
+	const b = await breakdown(page);
+	eq(b.total, exp.total, label + ': the total, clear');
+	eq(b.totalFilters, [], label + ': no filter on the total or around it');
+	check(/^blur\((5|6)px\)$/.test(String(b.ulFilter)), label + ': the service rows are blurred (filter: blur 5-6px)', b.ulFilter);
+	eq([b.ulHidden, b.ulUserSelect, b.ulPointer], ['true', 'none', 'none'], label + ': blurred rows: aria-hidden, user-select none, pointer-events none');
+	eq(b.wrapOverflow, 'hidden', label + ': the rows\' wrapper clips the blur (overflow hidden)');
+	eq(b.noteClippers, [], label + ': nothing between the caption and its card clips (the caption\'s shadow is not cut)');
+	eq(b.rows.map(function (r) {
+		return [r[0], r[1]];
+	}), exp.rows, label + ': one blurred row per service, with its label and detail');
+	eq(b.rows.map(function (r) {
+		return r[2];
+	}), exp.rows.map(function () {
+		return PLACEHOLDER;
+	}), label + ': every row shows the placeholder "' + PLACEHOLDER + '"');
+	eq(b.note, exp.note, label + ': caption');
+	eq([b.noteFilters, b.noteHidden], [[], false], label + ': caption clear and read by screen readers');
+	const needles = new Set(A.NEEDLES);
+	(exp.real || []).forEach(function (l) {
+		if (l.amount > 0) {
+			needles.add(fmtN(l.amount));
+			needles.add(String(l.amount));
+		}
+	});
+	const totalDigits = String(exp.total).replace(/^[^\d]+/, '');
+	needles.add(totalDigits);
+	needles.add(totalDigits.replace(/,/g, ''));
+	const dump = A.stripAllowed(b.outsideTotalHtml + '\n' + b.outsideTotalText);
+	const found = Array.from(needles).filter(function (n) {
+		return new RegExp('(?<![\\d.,])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\d]|[.,]\\d)').test(dump);
+	});
+	eq(found, [], label + ': no real amount in the result DOM outside the total (default prices, this quote\'s line amounts, the total\'s digits)');
+	check(dump.indexOf('Included') === -1, label + ': the free line is not revealed ("Included" is not in the DOM)');
+	eq((b.outsideTotalText.match(/AED/g) || []).length, exp.rows.length, label + ': "AED" outside the total only in the placeholders');
+	const g = b.geo;
+	check(g.note && g.wrap && g.note.left >= g.wrap.left - 0.5 && g.note.right <= g.wrap.right + 0.5 && g.note.top >= g.wrap.top - 0.5 && g.note.bottom <= g.wrap.bottom + 0.5, label + ': the caption sits inside the breakdown', g);
+	check(g.wrap && g.clip && g.summary && Math.min(g.wrap.left, g.clip.left) >= g.summary.left && Math.max(g.wrap.right, g.clip.right) <= g.summary.right && Math.max(g.wrap.bottom, g.clip.bottom) <= g.summary.bottom, label + ': the breakdown and the blur\'s clip stay inside its card', g);
+	check(g.note && g.total && g.note.top >= g.total.bottom, label + ': the caption is under the total, not over it', g);
+	if (exp.rows.length >= 3) {
+		// Over the rows, anchored near their top (right under the total), not centred on them: on a
+		// phone the caption then shows with the total however many services there are.
+		check(g.note && g.clip && g.note.top - g.clip.top >= 4 && g.note.top - g.clip.top <= 24, label + ': the caption sits over the rows, near their top (4-24px under it)', g);
+	} else {
+		check(g.note && g.clip && g.note.top >= g.clip.bottom - 0.5, label + ': one or two services: the caption sits under the rows', g);
+	}
+	return b;
+}
+
 /* ---------------- test groups ---------------- */
 
 async function testAssembly(browser) {
@@ -419,8 +558,8 @@ async function testAssembly(browser) {
 	const js = ctl.assets.scripts.map(function (x) {
 		return x.handle + ' ' + x.src + ' deps=' + x.deps.join(',') + ' footer=' + x.footer;
 	});
-	eq(css.join(' | '), 'lp-calc /wp-content/plugins/ledgerplus-calculator/assets/calculator.css?ver=1.1.0', 'stylesheet enqueued by the plugin (version LP_CALC_VERSION 1.1.0)');
-	eq(js.join(' | '), 'lp-calc /wp-content/plugins/ledgerplus-calculator/assets/calculator.js?ver=1.1.0 deps=jquery footer=true', 'script enqueued by the plugin (jquery, footer, 1.1.0)');
+	eq(css.join(' | '), 'lp-calc /wp-content/plugins/ledgerplus-calculator/assets/calculator.css?ver=1.2.0', 'stylesheet enqueued by the plugin (version LP_CALC_VERSION 1.2.0)');
+	eq(js.join(' | '), 'lp-calc /wp-content/plugins/ledgerplus-calculator/assets/calculator.js?ver=1.2.0 deps=jquery footer=true', 'script enqueued by the plugin (jquery, footer, 1.2.0)');
 	eq(ctl.earlyEnqueue, true, 'assets enqueued on wp_enqueue_scripts (shortcode found in the page.json _elementor_data)');
 	const dom = await page.evaluate(function () {
 		const names = Array.prototype.map.call(document.querySelectorAll('.lp-calc-form [name^="form_fields["]'), function (i) {
@@ -430,8 +569,8 @@ async function testAssembly(browser) {
 		return {
 			configs: document.querySelectorAll('script#lp-calc-config').length,
 			configKeys: Object.keys(cfg).sort().join(','),
-			css: !!document.querySelector('link#lp-calc-css[href*="calculator.css?ver=1.1.0"]'),
-			js: !!document.querySelector('script#lp-calc-js[src*="calculator.js?ver=1.1.0"]'),
+			css: !!document.querySelector('link#lp-calc-css[href*="calculator.css?ver=1.2.0"]'),
+			js: !!document.querySelector('script#lp-calc-js[src*="calculator.js?ver=1.2.0"]'),
 			names: names,
 			formName: document.querySelector('.lp-calc-form form').getAttribute('name'),
 			button: document.querySelector('.lp-calc-form .elementor-button-text').textContent.trim(),
@@ -513,8 +652,16 @@ async function testFlow(browser) {
 		return document.querySelector('[data-lp-calc-progress]').style.width;
 	}), '40%', 'progress 40%');
 
-	// Step 2.
+	// Step 2: "Up to" volumes.
 	eq(await text(page, '[data-lp-calc-panel="2"] .lp-calc__hint'), 'We use this to price your UAE e-invoicing.', 'step 2 hint without an amount');
+	eq(await page.evaluate(function () {
+		return Array.prototype.map.call(document.querySelectorAll('[data-lp-calc-input="transactions"] option'), function (o) {
+			return o.value + '=' + o.textContent;
+		});
+	}), ['1000=Up to 1,000 transactions a year', '2000=Up to 2,000 transactions a year', '3000=Up to 3,000 transactions a year', '4000=Up to 4,000 transactions a year', '5000=Up to 5,000 transactions a year', '10000=Up to 10,000 transactions a year', '20000=Up to 20,000 transactions a year', '30000=Up to 30,000 transactions a year', '40000=Up to 40,000 transactions a year', '50000=Up to 50,000 transactions a year'], 'step 2 options read "Up to …" (values unchanged)');
+	eq(await text(page, '[data-lp-calc-panel="2"] .lp-calc__label'), 'Annual transactions', 'step 2 label "Annual transactions"');
+	eq(await text(page, '[data-lp-calc-panel="2"] .lp-calc__intro'), 'Choose the option that covers the sales and purchase transactions your business processes each year.', 'step 2 intro');
+	eq(await text(page, '[data-lp-calc-panel="2"] .lp-calc__note'), 'Not sure? Choose the option that covers your volume. Our team confirms the details with you before anything is final.', 'step 2 note');
 	await page.selectOption('[data-lp-calc-input="transactions"]', '10000');
 	eq((await hiddenFields(page)).lpc_transactions, '10000', 'hidden transactions');
 	await noAmount(page, 'step 2');
@@ -524,8 +671,10 @@ async function testFlow(browser) {
 	await next(page);
 	await next(page);
 
-	// Step 3.
+	// Step 3: the Corporate Tax question stays, required.
 	eq(await step(page), 3, 'on step 3');
+	eq(await text(page, '[data-lp-calc-panel="3"] .lp-calc__intro'), 'Your registration status helps our team set up your VAT and Corporate Tax services.', 'step 3 intro');
+	eq(await text(page, 'fieldset[data-lp-calc-field="ct_status"] > legend'), 'Is your business registered for Corporate Tax?', 'step 3 Corporate Tax question');
 	await next(page);
 	eq(await step(page), 3, 'statuses required');
 	check(await page.locator('[data-lp-calc-error="vat_status"]').isVisible(), 'VAT error');
@@ -544,6 +693,7 @@ async function testFlow(browser) {
 	eq(await text(page, '[data-lp-calc-panel="4"] .lp-calc__intro'), 'Select one or more services.', 'step 4 intro without "Your estimate updates as you go"');
 	eq(await page.locator('.lp-calc__service-price').count(), 0, 'service cards have no price hint');
 	eq(await page.locator('.lp-calc__service').count(), 9, 'nine service cards (name and description)');
+	eq([await text(page, '[data-lp-calc-service="ct"] .lp-calc__service-name'), await text(page, '[data-lp-calc-service="ct"] .lp-calc__service-desc')], ['Corporate Tax filing', 'Your annual Corporate Tax return, filed for you.'], 'step 4 Corporate Tax card: filing only');
 	check(await page.locator('[data-lp-calc-service="einvoicing"] .lp-calc__service-input').isChecked(), 'e-invoicing ticked by default');
 	await setService(page, 'einvoicing', false);
 	await next(page);
@@ -581,7 +731,7 @@ async function testFlow(browser) {
 	eq(await packageList(page), [
 		['Accounting and bookkeeping', 'Annual service'],
 		['VAT returns filing and compliance', 'Already VAT registered'],
-		['Corporate Tax registration and filing', 'Includes Corporate Tax registration'],
+		['Corporate Tax filing', 'Annual Corporate Tax return'],
 		['Payroll and WPS support', 'Up to 20 employees']
 	], 'step 5 lists the selections, each with a detail and no amount');
 	eq(await page.evaluate(function () {
@@ -606,7 +756,7 @@ async function testFlow(browser) {
 		['Accounting and bookkeeping', 'Annual service'],
 		['Quarterly financial reports', '2 reports a year'],
 		['VAT returns filing and compliance', 'Includes VAT registration'],
-		['Corporate Tax registration and filing', 'Includes Corporate Tax registration'],
+		['Corporate Tax filing', 'Annual Corporate Tax return'],
 		['Payroll and WPS support', 'More than 20 employees']
 	], 'Back and change: the summary shows the new selection');
 	await noAmount(page, 'step 5 after Back and change');
@@ -694,7 +844,10 @@ async function testFlow(browser) {
 	eq(post['form_fields[name]'], 'Test Customer', 'posted name');
 	eq(post['form_fields[field_lead_form]'], 'Ledgerplus Package Calculator', 'lead form field untouched');
 	const serverQuote = (ctl.quotes[0] || {}).lp_quote || {};
-	eq(serverQuote.total, 'AED 7,000', 'server (PHP) total for the posted fields = AED 7,000');
+	eq(serverQuote.total, 'AED 6,500', 'server (PHP) total for the posted fields = AED 6,500 (Corporate Tax filing 1,500)');
+	eq(serverQuote.lines.map(function (l) {
+		return Object.keys(l).join(',');
+	}), ['key,label,detail', 'key,label,detail', 'key,label,detail', 'key,label,detail'], 'server lp_quote lines (real response_data()): key, label, detail, no amount');
 
 	// Result panel: the server's figures, total first.
 	const lead = await text(page, '.lp-calc__result-lead');
@@ -702,17 +855,19 @@ async function testFlow(browser) {
 	eq(lead, 'Your quotation LPQ-261127-4F2A9 is on its way to test.customer@example.com.', 'result lead');
 	eq(await text(page, '.lp-calc__result .lp-calc__summary-title'), 'Your quotation LPQ-261127-4F2A9', 'result heading names the ref');
 	eq(await text(page, '.lp-calc__result .lp-calc__summary-total span'), 'Estimated annual total (incl. 5% VAT)', 'total label');
-	eq(await text(page, sel.resultTotal), 'AED 7,000', 'server total shown');
-	eq(await page.evaluate(function () {
-		return Array.prototype.map.call(document.querySelectorAll('.lp-calc__result .lp-calc__line'), function (li) {
-			return [li.querySelector('.lp-calc__line-label').textContent, li.querySelector('.lp-calc__line-amount').textContent];
-		});
-	}), [['Accounting and bookkeeping', 'AED 2,000'], ['VAT returns filing and compliance', 'AED 2,000'], ['Corporate Tax registration and filing', 'AED 2,000'], ['Payroll and WPS support', 'AED 1,000']], 'server lines with amounts');
+	eq(await text(page, sel.resultTotal), 'AED 6,500', 'server total shown');
+	await checkBreakdown(page, 'result', {
+		total: 'AED 6,500',
+		rows: [['Accounting and bookkeeping', 'Annual service'], ['VAT returns filing and compliance', 'Already VAT registered'], ['Corporate Tax filing', 'Annual Corporate Tax return'], ['Payroll and WPS support', 'Up to 20 employees']],
+		note: EMAILED('test.customer@example.com'),
+		real: (ctl.quotes[0] || {}).real
+	});
 	eq(await page.evaluate(function () {
 		const t = document.querySelector('.lp-calc__result .lp-calc__summary-total');
-		const ul = document.querySelector('.lp-calc__result .lp-calc__lines');
-		return !!(t.compareDocumentPosition(ul) & Node.DOCUMENT_POSITION_FOLLOWING);
-	}), true, 'the total comes before the lines');
+		const w = document.querySelector('.lp-calc__result .lp-calc__breakdown');
+		const n = document.querySelector('.lp-calc__result .lp-calc__breakdown-note');
+		return [!!(t.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING), !!(w.querySelector('ul').compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)];
+	}), [true, true], 'the total comes first, then the blurred rows, then the caption (screen reader order)');
 	check(await page.locator('[data-lp-calc-restart]').isVisible(), 'Start again shown');
 	eq(await page.locator('.lp-calc__result a[href$=".pdf"], .lp-calc__result [download]').count(), 0, 'no PDF download');
 	check(!(await page.locator('[data-lp-calc-contact]').isVisible()), 'contact section replaced');
@@ -733,7 +888,7 @@ async function testFlow(browser) {
 		return document.querySelector('[data-lp-calc-result]').innerHTML;
 	}), '', 'result box emptied');
 	await noAmount(page, 'after Start again');
-	eq(await packageList(page), [['UAE e-invoicing', '1,000 transactions a year']], 'summary rebuilt for the default selection');
+	eq(await packageList(page), [['UAE e-invoicing', 'Up to 1,000 transactions a year']], 'summary rebuilt for the default selection');
 	hf = await hiddenFields(page);
 	eq(hf.lpc_services, 'einvoicing', 'services reset');
 	eq(hf.lpc_business, '', 'business reset');
@@ -747,13 +902,19 @@ async function testFlow(browser) {
 	// Second run, to check the form submits again after a reset.
 	await toStep5(page, { business: 'Professional Services', services: ['einvoicing', 'account_manager'], tx: '50000' });
 	await noAmount(page, 'second run, step 5');
-	eq(await packageList(page), [['UAE e-invoicing', '50,000 transactions a year'], ['Dedicated account manager', 'One point of contact']], 'second run: package lines');
+	eq(await packageList(page), [['UAE e-invoicing', 'Up to 50,000 transactions a year'], ['Dedicated account manager', 'One point of contact']], 'second run: package lines');
 	await fillContact(page, { name: 'Test Second', email: 'second.test@example.com' });
 	await page.click('.lp-calc-form .elementor-button[type="submit"]');
 	await page.waitForSelector('[data-lp-calc-result]:not([hidden])');
 	eq(ctl.posts.length, 2, 'second submission posted');
 	eq(await text(page, sel.resultTotal), 'AED 25,000', 'second result total');
-	eq(await text(page, '.lp-calc__result .lp-calc__line:last-child .lp-calc__line-amount'), 'Included', 'account manager shows Included on the result');
+	// The e-invoicing line costs the whole total here: its digits are allowed only in the total.
+	await checkBreakdown(page, 'second result', {
+		total: 'AED 25,000',
+		rows: [['UAE e-invoicing', 'Up to 50,000 transactions a year'], ['Dedicated account manager', 'One point of contact']],
+		note: EMAILED('second.test@example.com'),
+		real: (ctl.quotes[1] || {}).real
+	});
 
 	check(errors.length === 0, 'no console or page errors', errors);
 	await context.close();
@@ -793,8 +954,13 @@ async function testVariants(browser) {
 	await s.page.click('.lp-calc-form .elementor-button[type="submit"]');
 	await s.page.waitForSelector('[data-lp-calc-result]:not([hidden])');
 	eq(await text(s.page, '.lp-calc__result-lead'), 'We have received your request LPQ-261127-4F2A9. We could not email your quotation just now, so a Ledger Plus advisor will send it to test.customer@example.com shortly.', 'email_sent false: the existing wording');
-	eq(await text(s.page, sel.resultTotal), 'AED 7,000', 'email_sent false: the price still shows');
-	eq(await s.page.locator('.lp-calc__result .lp-calc__line-amount').count(), 4, 'email_sent false: the server lines with amounts');
+	eq(await text(s.page, sel.resultTotal), 'AED 6,500', 'email_sent false: the total still shows');
+	await checkBreakdown(s.page, 'email_sent false', {
+		total: 'AED 6,500',
+		rows: [['Accounting and bookkeeping', 'Annual service'], ['VAT returns filing and compliance', 'Already VAT registered'], ['Corporate Tax filing', 'Annual Corporate Tax return'], ['Payroll and WPS support', 'Up to 20 employees']],
+		note: ADVISOR,
+		real: (s.ctl.quotes[0] || {}).real
+	});
 	eq(await text(s.page, sel.count), 'REQUEST RECEIVED', 'header does not claim the quotation was sent');
 	await shot(s.page, '1440-6-result-email-not-sent');
 	await s.context.close();
@@ -809,7 +975,7 @@ async function testVariants(browser) {
 	eq(await text(s.page, '.lp-calc__result-lead'), 'We have received your request. A Ledger Plus advisor will email your quotation to test.customer@example.com shortly.', 'no lp_quote: the existing wording');
 	eq(await text(s.page, '.lp-calc__result .lp-calc__summary-title'), 'Your package', 'no lp_quote: the package, not an estimate');
 	eq((await packageList(s.page, '.lp-calc__result .lp-calc__lines')).length, 4, 'no lp_quote: the four selected services');
-	eq(await s.page.locator('.lp-calc__result .lp-calc__summary-total, .lp-calc__result .lp-calc__line-amount').count(), 0, 'no lp_quote: no total, no amount column');
+	eq(await s.page.locator('.lp-calc__result .lp-calc__summary-total, .lp-calc__result .lp-calc__line-amount, .lp-calc__result .lp-calc__breakdown').count(), 0, 'no lp_quote: no total, no amount column, no blurred breakdown');
 	await noAmount(s.page, 'result without lp_quote');
 	eq(await s.page.evaluate(function () {
 		return document.activeElement && document.activeElement.classList.contains('lp-calc__result-title');
@@ -830,7 +996,7 @@ async function testVariants(browser) {
 	eq(await text(s.page, sel.count), 'REQUEST RECEIVED', 'lp_quote without lines: header does not claim the quotation was sent');
 	eq(await text(s.page, '.lp-calc__result .lp-calc__summary-title'), 'Your package', 'lp_quote without lines: the package, no figures');
 	eq((await packageList(s.page, '.lp-calc__result .lp-calc__lines')).length, 4, 'lp_quote without lines: the four selected services');
-	eq(await s.page.locator('.lp-calc__result .lp-calc__summary-total, .lp-calc__result .lp-calc__line-amount').count(), 0, 'lp_quote without lines: no total, no amount column');
+	eq(await s.page.locator('.lp-calc__result .lp-calc__summary-total, .lp-calc__result .lp-calc__line-amount, .lp-calc__result .lp-calc__breakdown').count(), 0, 'lp_quote without lines: no total, no amount column, no blurred breakdown');
 	await noAmount(s.page, 'result with lp_quote but no lines');
 	await shot(s.page, '1440-6-result-no-lines');
 	await s.context.close();
@@ -861,8 +1027,27 @@ async function testVariants(browser) {
 	});
 	await s.page.click('.lp-calc-form .elementor-button[type="submit"]');
 	await s.page.waitForSelector('[data-lp-calc-result]:not([hidden])');
-	eq(await text(s.page, sel.resultTotal), 'AED 7,000', 'ajaxComplete fallback shows the server quote');
+	eq(await text(s.page, sel.resultTotal), 'AED 6,500', 'ajaxComplete fallback shows the server quote');
 	check(s.errors.length === 0, 'no console errors in variants', s.errors);
+	await s.context.close();
+
+	// A server that still sends per-service amounts (as 1.1.0 did): the page shows placeholders only.
+	s = await open(browser, { width: 1440 });
+	s.ctl.mode = 'legacy-amounts';
+	await toStep5(s.page, { services: ['accounting', 'vat', 'ct', 'payroll', 'einvoicing', 'account_manager'], tx: '20000', vat: 'not_registered' });
+	await fillContact(s.page);
+	await s.page.click('.lp-calc-form .elementor-button[type="submit"]');
+	await s.page.waitForSelector('[data-lp-calc-result]:not([hidden])');
+	eq(((s.ctl.quotes[0] || {}).lp_quote || {}).lines.map(function (l) {
+		return l.amount;
+	}), ['AED 2,000', 'AED 2,500', 'AED 1,500', 'AED 1,000', 'AED 10,000', 'Included'], 'legacy server: the response carries each line amount');
+	await checkBreakdown(s.page, 'legacy server with line amounts', {
+		total: 'AED 17,000',
+		rows: [['Accounting and bookkeeping', 'Annual service'], ['VAT returns filing and compliance', 'Includes VAT registration'], ['Corporate Tax filing', 'Annual Corporate Tax return'], ['Payroll and WPS support', 'Up to 20 employees'], ['UAE e-invoicing', 'Up to 20,000 transactions a year'], ['Dedicated account manager', 'One point of contact']],
+		note: EMAILED('test.customer@example.com'),
+		real: (s.ctl.quotes[0] || {}).real
+	});
+	check(s.errors.length === 0, 'no console errors (legacy server)', s.errors);
 	await s.context.close();
 }
 
@@ -977,13 +1162,19 @@ async function testExtremes(browser) {
 	await noAmount(page, 'maximum, step 5');
 	await shot(page, '1440-5-details-max');
 	const expectedMax = JSON.parse(H.php([path.join(H.UI, 'quote-oracle.php')], JSON.stringify({ mode: 'quote', fields: { lpc_business: 'Retail', lpc_transactions: '50000', lpc_vat_status: 'not_registered', lpc_ct_status: 'not_registered', lpc_employees: 'over_20', lpc_reports: '4', lpc_services: ALL.join(','), email: 'x@example.com' } }), {})).lp_quote.total;
-	eq(expectedMax, 'AED 37,000', 'PHP prices the maximum at AED 37,000');
+	eq(expectedMax, 'AED 36,500', 'PHP prices the maximum at AED 36,500');
 	await fillContact(page);
 	await page.click('.lp-calc-form .elementor-button[type="submit"]');
 	await page.waitForSelector('[data-lp-calc-result]:not([hidden])');
 	eq(ctl.posts[0]['form_fields[lpc_services]'], ALL.join(','), 'all nine services posted');
 	eq(await text(page, sel.resultTotal), expectedMax, 'result shows the server total for the maximum');
-	eq(await page.locator('.lp-calc__result .lp-calc__line').count(), 9, 'result lists nine server lines');
+	eq(await page.locator('.lp-calc__result .lp-calc__lines--blurred > .lp-calc__line').count(), 9, 'result: nine blurred service rows');
+	await checkBreakdown(page, 'maximum', {
+		total: expectedMax,
+		rows: [['Accounting and bookkeeping', 'Annual service'], ['Quarterly financial reports', '4 reports a year'], ['VAT returns filing and compliance', 'Includes VAT registration'], ['Corporate Tax filing', 'Annual Corporate Tax return'], ['Payroll and WPS support', 'More than 20 employees'], ['Expense management', 'Annual service'], ['Invoicing and payment tracking', 'Annual service'], ['UAE e-invoicing', 'Up to 50,000 transactions a year'], ['Dedicated account manager', 'One point of contact']],
+		note: EMAILED('test.customer@example.com'),
+		real: (ctl.quotes[0] || {}).real
+	});
 	await shot(page, '1440-6-result-max');
 	await context.close();
 }
@@ -1123,8 +1314,8 @@ async function testReviewFixes(browser) {
 	eq(s.ctl.posts[0]['form_fields[phone]'], '0501234567', 'phone posted without spaces (Elementor Pro\'s Tel field rejects them)');
 	eq(await page.evaluate(function () {
 		const li = document.querySelector('.lp-calc__result .lp-calc__line:last-child');
-		return [li.querySelector('.lp-calc__line-label').textContent, li.querySelectorAll('.lp-calc__line-detail').length, li.querySelector('.lp-calc__line-amount').textContent];
-	}), ['Dedicated account manager', 0, 'Included'], 'result: account manager shows "Included" once');
+		return [li.querySelector('.lp-calc__line-label').textContent, li.querySelector('.lp-calc__line-detail').textContent, li.querySelector('.lp-calc__line-amount').textContent];
+	}), ['Dedicated account manager', 'One point of contact', PLACEHOLDER], 'result: the account manager row is blurred like the others (its "Included" is not revealed)');
 	check(s.errors.length === 0, 'no console errors (review fixes flow)', s.errors);
 	await s.context.close();
 
@@ -1137,7 +1328,8 @@ async function testReviewFixes(browser) {
 	await s.page.waitForSelector('[data-lp-calc-result]:not([hidden])');
 	eq(await s.page.locator('.lp-calc-form .elementor-message-danger').count(), 0, 'emailed despite an action error: no danger message');
 	eq(await text(s.page, sel.count), 'QUOTATION SENT', 'emailed despite an action error: quotation sent');
-	eq(await text(s.page, sel.resultTotal), 'AED 7,000', 'emailed despite an action error: the price shows');
+	eq(await text(s.page, sel.resultTotal), 'AED 6,500', 'emailed despite an action error: the total shows');
+	eq(await text(s.page, '.lp-calc__breakdown-note'), EMAILED('test.customer@example.com'), 'emailed despite an action error: the caption points to the PDF');
 	await s.context.close();
 
 	// Rate limit on a phone: the message is brought into view, focused, and names a way to get more quotations.
@@ -1266,6 +1458,92 @@ async function testMotion(browser) {
 	await s.context.close();
 }
 
+/**
+ * Phones. 1. The closed step 2 select shows each option ("Up to 50,000 transactions a year") in
+ * full: its text is no wider than the select's content box at every width from 320 to 440 px and at
+ * the layout widths. 2. With the maximum package the result's caption shows with the total, without
+ * scrolling, on 390x844 and 360x780 phones; on a 375x667 phone it starts in view.
+ */
+async function testPhoneFit(browser) {
+	console.log('phones: the step 2 select shows every option in full; the caption shows with the total');
+	let s = await open(browser, { width: 320, height: 844 });
+	await chooseBusiness(s.page, 'Retail');
+	await next(s.page);
+	const widths = [];
+	for (let w = 320; w <= 440; w++) {
+		widths.push(w);
+	}
+	WIDTHS.forEach(function (w) {
+		if (widths.indexOf(w) === -1) {
+			widths.push(w);
+		}
+	});
+	const cut = [];
+	const fonts = {};
+	for (const w of widths) {
+		await s.page.setViewportSize({ width: w, height: 844 });
+		const r = await s.page.evaluate(function () {
+			const select = document.querySelector('[data-lp-calc-input="transactions"]');
+			const cs = getComputedStyle(select);
+			const span = document.createElement('span');
+			span.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + cs.font + ';letter-spacing:' + cs.letterSpacing;
+			document.body.appendChild(span);
+			const content = select.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+			const over = [];
+			Array.prototype.forEach.call(select.options, function (o) {
+				span.textContent = o.text;
+				const tw = span.getBoundingClientRect().width;
+				if (tw > content) {
+					over.push(o.text + ' (' + tw.toFixed(1) + ' > ' + content.toFixed(1) + ')');
+				}
+			});
+			span.remove();
+			return { over: over, font: cs.fontSize, scrollW: document.documentElement.scrollWidth, vw: window.innerWidth };
+		});
+		fonts[w] = r.font;
+		r.over.forEach(function (o) {
+			cut.push(w + 'px: ' + o);
+		});
+		if (r.scrollW > r.vw) {
+			cut.push(w + 'px: horizontal scroll');
+		}
+	}
+	eq(cut, [], 'step 2: every option fits in the closed select from 320 to 440 px and at ' + WIDTHS.join(', ') + ' (no "…transactions a ye")');
+	eq([fonts[320], fonts[334], fonts[335], fonts[354], fonts[355], fonts[360], fonts[375], fonts[390], fonts[1440]], ['14px', '14px', '15px', '15px', '16px', '16px', '16px', '16px', '16px'], 'step 2 select font: 16px from 355 px up, 15px at 335-354 px, 14px below');
+	for (const w of [320, 360, 375]) {
+		await s.page.setViewportSize({ width: w, height: 844 });
+		await s.page.selectOption('[data-lp-calc-input="transactions"]', '50000');
+		if (SHOTS) {
+			await s.page.locator('[data-lp-calc-field="transactions"]').screenshot({ path: path.join(OUT, 'ui-' + w + '-2-volumes-select-50000.png') });
+		}
+	}
+	await s.context.close();
+
+	for (const vp of [{ width: 390, height: 844, full: true }, { width: 360, height: 780, full: true }, { width: 375, height: 667, full: false }]) {
+		s = await open(browser, { width: vp.width, height: vp.height });
+		await toStep5(s.page, { services: ALL, tx: '50000', vat: 'not_registered', ct: 'not_registered' });
+		await fillContact(s.page);
+		await s.page.click('.lp-calc-form .elementor-button[type="submit"]');
+		await s.page.waitForSelector('[data-lp-calc-result]:not([hidden])');
+		const g = await s.page.evaluate(function () {
+			const t = document.querySelector('.lp-calc__result .lp-calc__summary-total').getBoundingClientRect();
+			const n = document.querySelector('.lp-calc__result .lp-calc__breakdown-note').getBoundingClientRect();
+			const i = document.querySelector('.lp-calc__result .lp-calc__breakdown-icon').getBoundingClientRect();
+			return { rows: document.querySelectorAll('.lp-calc__result .lp-calc__lines--blurred > li').length, totalBottom: Math.round(t.bottom), noteTop: Math.round(n.top), iconBottom: Math.round(i.bottom), noteBottom: Math.round(n.bottom), vh: window.innerHeight };
+		});
+		const L = vp.width + 'x' + vp.height + ', nine services';
+		check(g.rows === 9 && g.totalBottom <= g.vh, L + ': the total is in view', g);
+		if (vp.full) {
+			check(g.noteBottom <= g.vh, L + ': the whole caption is in view with the total, without scrolling', g);
+		} else {
+			check(g.iconBottom + 24 <= g.vh, L + ': the caption starts in view, right under the total (its icon and first line)', g);
+		}
+		await shot(s.page, vp.width + 'x' + vp.height + '-6-result-max-viewport', { viewportOnly: true });
+		check(s.errors.length === 0, L + ': no console errors', s.errors);
+		await s.context.close();
+	}
+}
+
 async function testResponsive(browser) {
 	console.log('no amount, layout checks and screenshots at ' + WIDTHS.join(', '));
 	for (const width of WIDTHS) {
@@ -1335,6 +1613,12 @@ async function testResponsive(browser) {
 		eq(res.text, 'AED 17,500', L + ': result shows the server total (2,000 + 2,000 + 2,500 + 1,000 + 10,000 + Included)');
 		check(/lp-calc__result-title/.test(res.focus), L + ': result heading focused', res);
 		check(res.totalBottom <= res.vh, L + ': the total is in view without scrolling (' + width + 'x' + height + ')', res);
+		await checkBreakdown(page, L + ' result', {
+			total: 'AED 17,500',
+			rows: [['Accounting and bookkeeping', 'Annual service'], ['Quarterly financial reports', '4 reports a year'], ['VAT returns filing and compliance', 'Includes VAT registration'], ['Payroll and WPS support', 'Up to 20 employees'], ['UAE e-invoicing', 'Up to 20,000 transactions a year'], ['Dedicated account manager', 'One point of contact']],
+			note: EMAILED('test.customer@example.com'),
+			real: (s.ctl.quotes[0] || {}).real
+		});
 		// The viewport first: the full-page shot resizes the viewport, which resets the scroll position.
 		await shot(page, width + '-6-result-viewport', { viewportOnly: true });
 		await shot(page, width + '-6-result');
@@ -1356,6 +1640,7 @@ async function testResponsive(browser) {
 		await testNotices(browser);
 		await testPackageInBrowser(browser);
 		await testExtremes(browser);
+		await testPhoneFit(browser);
 		await testMotion(browser);
 		await testResponsive(browser);
 	} catch (e) {

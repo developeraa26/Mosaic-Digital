@@ -1,0 +1,114 @@
+# Header menu: "Cost Calculator" button
+
+The client's request (11 Dec 2026): "I need to add this in the menu with a separate styling after contact us and name as Cost Calculator." "This" is the package calculator, https://ledgerplus.ae/cost-calculator/ (page 941).
+
+The change has two parts:
+
+- a menu item **Cost Calculator** in the menu "Invoice Page Header", last, right after Contact Us, with the CSS class `lp-menu-calc`;
+- **section 17 of the Customizer CSS** (`menu-button.css`), which turns that item into a blue button.
+
+Nothing is live yet. The steps below are for the lead.
+
+## What it looks like
+
+![Desktop 1440](previews/desktop-1440.png)
+
+- **Desktop (1025px and wider):** a solid blue button at the end of the menu.
+  - Blue `#0f5cd8`, white DM Sans 600 text, 10px radius, 40px tall. The text is 15px from 1220px and 14px at 1025-1219px, the same sizes as the other items.
+  - 16px of extra space before it (10px at 1025-1219px), so it reads as separate from Contact Us. It has no underline pointer.
+  - Hover and keyboard focus: blue-dark `#0b4cb8` with a soft blue shadow. Keyboard focus also gets a 2px navy ring with a 2px gap. On the calculator page itself the button is blue-dark. The text stays white in every state.
+  - It is vertically centred on the menu row. The header stays 82px tall: the button is 40px, but 2px negative margins top and bottom keep the 36px menu row, so the other items do not move.
+- **Burger menu (1024px and below):** a full-width rounded button under the links, inset 24px like the rows, 44px tall, white 16px/600 text centred, 12px above it and 24px below. Hover, focus and the calculator page: white on blue-dark.
+- **Reduced motion:** with `prefers-reduced-motion: reduce` the colour and shadow transitions are off.
+
+Screenshots for the client (scale 2) are in `previews/`:
+
+| File | What |
+|---|---|
+| `desktop-1440.png` | 1440px, default |
+| `desktop-1440-hover.png` | 1440px, mouse over the button |
+| `desktop-1440-calculator-page.png` | 1440px, on the calculator page (current item) |
+| `desktop-1100.png`, `desktop-1025.png` | the compact menu (1025-1219px) |
+| `tablet-1024-menu-open.png` | 1024px, burger menu open |
+| `phone-390-menu-open.png` | 390px, burger menu open |
+| `phone-390-menu-open-calculator-page.png` | 390px, burger menu open on the calculator page |
+
+## The one change to the other menu items (1025-1219px only)
+
+At 1025-1219px Elementor's container CSS already shrinks the items (8px side padding, 14px text). At 1025px that leaves about 126px free in the menu, and only about 109px on Windows, where a 17px scrollbar takes width from the page while the breakpoints still count it. The button needs 125px plus its space, so without help the menu pushes the cart icon out of the header.
+
+In that range only, section 17 therefore:
+
+- sets the **other** desktop items' side padding from **8px to 6px** (`li:not(.lp-menu-calc) > a.elementor-item`; colour, font and everything else unchanged);
+- gives the button **10px** side padding and **10px** space before it (18px and 16px from 1220px).
+
+Result: one row at every width from 1025px, with at least 29.8px to spare without a scrollbar and 12.8px with a 17px scrollbar (both at 1025px). From 1220px and in the burger menu, the other items are exactly as before.
+
+## Files
+
+| Path | What |
+|---|---|
+| `menu-button.css` | Section 17, exactly as it goes at the end of the Customizer CSS. |
+| `../../shop/store-css/store.css` | The repo copy of the Customizer CSS: section 17 appended, and one sentence in the top note (section 17 is the only sitewide section). |
+| `../../shop/store-css/store-css-selectors.md` | Section F: every selector, its source, and the Elementor rule it outweighs. |
+| `preview.js` | Builds the mock header, takes the screenshots, runs the checks. |
+| `previews/` | Client screenshots (scale 2). |
+| `fixtures/` | The live header markup and CSS, copied from the site on 2026-12-11. The logo is a placeholder of the same size. |
+| `test-out/` | Mock pages, extra screenshots at scale 1, `results.json`. Git-ignored. |
+
+## Going live
+
+1. **Add the menu item** (WP-CLI on the site):
+
+   ```
+   wp menu item add-post invoice-page-header 941 --title="Cost Calculator" --classes=lp-menu-calc
+   ```
+
+   It becomes the last top-level item, right after Contact Us. Check with `wp menu item list invoice-page-header --fields=db_id,title,position,menu_item_parent`: "Cost Calculator" is last, parent 0.
+   In wp-admin the same is Appearance > Menus > Invoice Page Header: add page 941, Navigation Label "Cost Calculator", CSS Classes `lp-menu-calc` (turn on "CSS Classes" under Screen Options), and keep it last.
+2. **Add the CSS**: Appearance > Customize > Additional CSS. Paste the whole of `menu-button.css` at the very end, after section 16, and Publish. The Customizer CSS then equals `shop/store-css/store.css`.
+   - Section 17 has no CSSLint messages (checked with WordPress's CSSLint 1.0.4 and its rule set: 0 errors, 0 warnings). If the checker shows errors, they come from the earlier sections; see the note at the top of store.css ("Update anyway").
+   - Do steps 1 and 2 together. The CSS alone only tightens the other items at 1025-1219px; the item alone shows as a plain link (`test-out/unstyled-item-1440.png`).
+3. If the site uses a page cache, purge it (the menu is in the page HTML; the CSS is printed inline).
+4. **Check on the live site:**
+   - Desktop, wide window: the blue "Cost Calculator" button after Contact Us, everything on one line, header height unchanged. Hover: darker with a shadow. Press Tab until the button: a navy ring.
+   - Narrow the window to about 1030px (on Windows, with the scrollbar showing): still one line, and the cart icon still inside the header.
+   - Open https://ledgerplus.ae/cost-calculator/: the button is blue-dark with white text.
+   - Phone (or a window under 1025px): open the burger menu. The button is the last row, full width, and opens the calculator.
+
+## Undo
+
+1. Delete the item: `wp menu item list invoice-page-header` to find the `db_id` of "Cost Calculator", then `wp menu item delete <db_id>` (or remove it in Appearance > Menus).
+2. In Additional CSS, delete from the line `/* 17. Header: Cost Calculator button` to the end, and Publish. In the repo, remove section 17 from `store.css` and the sentence about it in the top note.
+
+Do both: if only the item goes, section 17 still sets the other items to 6px side padding at 1025-1219px.
+
+## Checks
+
+```
+node calculator/menu/preview.js
+```
+
+It builds the mock from `fixtures/` in the brief's load order (reset, global styles, Elementor frontend, kit, nav menu, cart subset, frontend inline, post-32), then the block last, as `<style id="wp-custom-css">`. The new item is inserted after Contact Us in both menus (`menu-item-1001`; on the calculator page with `current-menu-item`, `elementor-item-active` and `aria-current="page"`). No network: every request that is not `file:` or `data:` is aborted. It prints PASS / FAIL lines, writes `test-out/results.json`, and exits 1 on any FAIL. `MENU_CSS=<file>` tries another stylesheet and writes to `test-out/trial/` only.
+
+Last run (11 Dec 2026): **ALL CHECKS PASSED (33 checks, 85s)**.
+
+- **CSS:** no `:is()`, `:where()`, `:has()`, `@container`; no `!important`; no ids and no `aea11fc` / `elementor-32` / `fc83781`; every selector inside `.elementor-location-header` and keyed on `lp-menu-calc`; Chromium parses all 11 rules (48 declarations). store.css ends with the block verbatim, and its top note names section 17.
+- **One row** at every width 1025-1240px (1px steps), 1280, 1366 and 1440, without a scrollbar and with a 17px one: all top-level items share one top, header 82px, the button text on one line and not cut, the cart inside the header. Least free space: 29.8px / 12.8px at 1025px.
+- Button vertically centred on the row (40px tall); the space from "Contact Us" to the button (17-29px) is larger than between any two other items (14-26px).
+- **Header height** equal to the baseline (no item, no CSS) at every width 320-1440px, both scrollbar cases.
+- **No horizontal overflow** at any width 320-1440px (burger closed) and 320-1024px (burger open), both scrollbar cases.
+- **Other items unchanged:** 191,040 computed values of every other header element (colour, font, padding, margin, borders, box size, underline pointer) compared with and without the block, at 10 desktop widths and 5 burger widths, by default, on hover and on keyboard focus. The only differences are the 154 designed paddings (8px to 6px at 1025-1219px, with the 4px narrower box and pointer that follow).
+- **States** (default, hover, pressed, focus after a click, keyboard focus, calculator page, calculator page + hover) at desktop 1440, 1100, 1025, 1025 with a scrollbar, and burger 1024, 390, 320: white text on `#0f5cd8` / `#0b4cb8`, no border, no underline pointer; contrast at least 5.93:1.
+- **Keyboard focus** (reached with Tab): 2px navy ring, 2px offset, not cut by the burger panel, the header or the window; no ring after a mouse click.
+- **Burger** at 320, 360, 390, 768 and 1024px (and 768/1024 with a scrollbar): the button inside the window and the panel, inset 24px, text centred on one line, 44px tall.
+- **Reduced motion:** no transition (desktop and burger).
+- **Whole store.css on a cart page** (`body.woocommerce-cart`): the button computes exactly as with section 17 alone.
+- No network requests.
+
+The checks also catch a broken stylesheet. A trial (`MENU_CSS=...`) without the 1025-1219px rule, without the negative margins and with the pointer left on exits 1: one row fails (at 1025px the menu does not wrap, it pushes the cart out of the header), overflow fails with a scrollbar, "other items unchanged" fails (their boxes grow from 36px to 40px), and the underline shows on hover, focus and the calculator page.
+
+### What the mock simulates
+
+- Elementor's JavaScript is not run. When the burger opens, `preview.js` does what Elementor Pro's nav-menu handler does: `elementor-active` and `aria-expanded="true"` on the toggle, `aria-hidden="false"` and focusable links on the panel, the panel stretched to the window width (inline width and a negative left), placed under the toggle, with `--menu-height` set. The panel's own position on the live site may differ by a few pixels; the button's place inside the panel does not depend on it.
+- Chromium only, with the DM Sans files from `fixtures/fonts/`. Overlay scrollbars (phones, macOS) and a 17px scrollbar (Windows) are both tested.

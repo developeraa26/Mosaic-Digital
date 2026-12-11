@@ -12,7 +12,7 @@
  * - test-out/  mock pages, extra screenshots at scale 1, results.json (git-ignored)
  *
  * Prints PASS / FAIL lines and exits 1 on any FAIL. No network: every request that is not file: or
- * data: is aborted and reported. Set MENU_CSS=<file> to try another stylesheet.
+ * data: is aborted and reported. Set MENU_CSS=<file> to try another stylesheet (output: test-out/trial/).
  */
 'use strict';
 
@@ -23,10 +23,11 @@ const { pathToFileURL } = require('url');
 
 const DIR = __dirname;
 const FX = path.join(DIR, 'fixtures');
-const PREVIEWS = path.join(DIR, 'previews');
-const OUT = path.join(DIR, 'test-out');
-const MOCKS = path.join(OUT, 'mock');
 const BLOCK_PATH = process.env.MENU_CSS ? path.resolve(process.env.MENU_CSS) : path.join(DIR, 'menu-button.css');
+// A trial stylesheet (MENU_CSS) writes everything under test-out/trial/, so previews/ only ever shows menu-button.css.
+const OUT = process.env.MENU_CSS ? path.join(DIR, 'test-out', 'trial') : path.join(DIR, 'test-out');
+const PREVIEWS = process.env.MENU_CSS ? path.join(OUT, 'previews') : path.join(DIR, 'previews');
+const MOCKS = path.join(OUT, 'mock');
 const STORE_CSS = path.join(DIR, '..', '..', 'shop', 'store-css', 'store.css');
 
 const CSS_ORDER = ['reset', 'global-styles-inline', 'frontend-part1', 'frontend-part2', 'post-4', 'widget-nav-menu.min',
@@ -188,6 +189,7 @@ function stateOf(sel) {
 	const r = a.getBoundingClientRect();
 	return {
 		color: cs.color, bg: cs.backgroundColor, shadow: cs.boxShadow, fontSize: cs.fontSize, fontWeight: cs.fontWeight,
+		border: [cs.borderTopWidth, cs.borderRightWidth, cs.borderBottomWidth, cs.borderLeftWidth].join(' '),
 		outlineStyle: cs.outlineStyle, outlineWidth: parseFloat(cs.outlineWidth), outlineColor: cs.outlineColor, outlineOffset: parseFloat(cs.outlineOffset),
 		transition: cs.transitionDuration, before: pe('::before'), after: pe('::after'),
 		hover: a.matches(':hover'), focus: a.matches(':focus'), focusVisible: a.matches(':focus-visible'), activeClass: a.classList.contains('elementor-item-active'),
@@ -501,6 +503,7 @@ async function collectStates(page, where, loadOpts, prep) {
 					const v = s[st];
 					if (v.color !== WHITE) bad.push(`${label} ${st}: text ${v.color}`);
 					if (![BLUE, BLUE_DARK].includes(v.bg)) bad.push(`${label} ${st}: background ${v.bg}`);
+					if (v.border !== '0px 0px 0px 0px') bad.push(`${label} ${st}: border ${v.border}`);
 					if (pointerShown(v.after) || pointerShown(v.before)) ptr.push(`${label} ${st}`);
 					cons.push({ k: `${label} ${st}`, c: contrast(v.color, v.bg) });
 				}
@@ -509,7 +512,7 @@ async function collectStates(page, where, loadOpts, prep) {
 				}
 			}
 			const minC = cons.reduce((m, x) => (x.c < m.c ? x : m));
-			check('button text white and background blue (#0f5cd8 / #0b4cb8) in default, hover, pressed, focus, keyboard focus, active page, active + hover; desktop and burger',
+			check('button text white and background blue (#0f5cd8 / #0b4cb8), no border, in default, hover, pressed, focus, keyboard focus, active page, active + hover; desktop and burger',
 				bad.length === 0, bad.slice(0, 6).join(' || ') || `${stateSets.length} layouts x ${STATES.length} states`);
 			check('underline pointer of the button not shown in any state', ptr.length === 0, ptr.slice(0, 6).join(', '));
 			check('WCAG contrast of the button text >= 4.5:1 in every state', minC.c >= 4.5, `lowest ${minC.c.toFixed(2)}:1 (${minC.k})`);
@@ -650,7 +653,7 @@ async function collectStates(page, where, loadOpts, prep) {
 			await shoot(OUT, 1, 'desktop-1219', [1219, 300], {}, top(1219));
 			await shoot(OUT, 1, 'desktop-1220', [1220, 300], {}, top(1220));
 			await shoot(OUT, 1, 'desktop-1220-17px-scrollbar', [1220, 300], { scrollbar: 'classic' }, top(1220));
-			await shoot(OUT, 1, 'desktop-1440-hover-x', [1440, 300], {}, hover(1440));
+			await shoot(OUT, 1, 'desktop-1440-hover', [1440, 300], {}, hover(1440));
 			await shoot(OUT, 1, 'menu-320-open', [320, 568], {}, burger);
 			await shoot(OUT, 1, 'menu-360-open', [360, 640], {}, burger);
 			await shoot(OUT, 1, 'menu-768-open', [768, 1024], {}, burger);

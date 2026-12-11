@@ -1187,7 +1187,7 @@ body:is(.woocommerce-checkout, .woocommerce-account) .lp-shop-thankyou--closed .
    one row down to 1025px, also with a 17px scrollbar, the other items get 6px
    side padding here and the button 10px, with 10px before it. */
 @media (min-width: 1025px) and (max-width: 1219px) {
-	.elementor-location-header .elementor-nav-menu--main.elementor-nav-menu__container .elementor-nav-menu > li:not(.lp-menu-calc) > a.elementor-item {
+	.elementor-location-header .elementor-nav-menu--main .elementor-nav-menu > li:not(.lp-menu-calc) > a.elementor-item {
 		padding-left: 6px;
 		padding-right: 6px;
 	}

@@ -7,7 +7,7 @@ The change has two parts:
 - a menu item **Cost Calculator** in the menu "Invoice Page Header", last, right after Contact Us, with the CSS class `lp-menu-calc`;
 - **section 17 of the Customizer CSS** (`menu-button.css`), which turns that item into a blue button.
 
-Nothing is live yet. The steps below are for the lead.
+**Live since 11 Dec 2026.** The menu item is item 996 (page 941, last, after Contact Us, class `lp-menu-calc`), and section 17 is at the end of the Customizer CSS (custom_css post 904), together with the sentence about it in the top note. Both were checked in the live HTML. The steps below record how it was done and how to undo it.
 
 ## What it looks like
 
@@ -83,7 +83,7 @@ These are the settled values. An earlier version of this README gave 29.8px / 12
 
 ## Undo
 
-1. Delete the item: `wp menu item list invoice-page-header` to find the `db_id` of "Cost Calculator", then `wp menu item delete <db_id>` (or remove it in Appearance > Menus).
+1. Delete the item: `wp menu item delete 996` (its `db_id`; check with `wp menu item list invoice-page-header`), or remove it in Appearance > Menus.
 2. In Additional CSS, delete from the line `/* 17. Header: Cost Calculator button` to the end, and Publish. In the repo, remove section 17 from `store.css` and the sentence about it in the top note.
 
 Do both: if only the item goes, section 17 still sets the other items to 6px side padding at 1025-1219px.
